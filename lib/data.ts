@@ -135,8 +135,7 @@ export const stack: StackGroup[] = [
   { group: "Databases", items: ["MongoDB", "PostgreSQL", "MySQL", "Supabase", "Neon", "Firebase"] },
   { group: "Data & Scraping", items: ["NumPy", "Pandas", "Matplotlib", "Jupyter", "Selenium", "BeautifulSoup"] },
   { group: "Frontend", items: ["React", "Next.js", "Tailwind CSS", "shadcn/ui", "Material UI"] },
-  { group: "Languages", items: ["Python", "TypeScript", "JavaScript", "Java", "C"] },
-  { group: "Design", items: ["Figma", "Canva"] },
+  { group: "Languages", items: ["Python", "TypeScript", "JavaScript", "Java"] },
 ]
 
 /* ── Community ───────────────────────────────────────────── */

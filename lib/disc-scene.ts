@@ -14,8 +14,9 @@ import { clamp01, easeOut } from "@/lib/path-morph"
 export type Layout = "skewed" | "wave" | "shelf" | "arc"
 export const LAYOUTS: Layout[] = ["skewed", "wave", "shelf", "arc"]
 
-const COPIES = 3
-const COUNT = releases.length * COPIES
+const COUNT = releases.length * 3
+const middle = Math.floor(releases.length / 2)
+const slotIndex = (slot: number) => ((Math.round(slot) % COUNT) + COUNT) % COUNT
 const W = 1.42,
   H = 1.25,
   D = 0.105
@@ -78,7 +79,12 @@ function paintLabel(ctx: CanvasRenderingContext2D, i: number, art: HTMLImageElem
   ctx.clip()
   ctx.fillStyle = r.colors[0]
   ctx.fillRect(0, 0, S, S)
-  if (art) ctx.drawImage(art, -S * 0.08, -S * 0.14, S * 1.16, S * 1.16)
+  if (art) {
+    const scale = (S * 1.16) / Math.min(art.naturalWidth, art.naturalHeight)
+    const width = art.naturalWidth * scale
+    const height = art.naturalHeight * scale
+    ctx.drawImage(art, (S - width) / 2, S * 0.44 - height / 2, width, height)
+  }
   const shade = ctx.createRadialGradient(c, c, S * 0.1, c, c, c)
   shade.addColorStop(0.55, "rgba(0,0,0,0)")
   shade.addColorStop(1, "rgba(0,0,0,0.28)")
@@ -396,9 +402,9 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
 
   // ---------- Layouts ----------------------------------------------------------------
 
-  let layout: Layout = "skewed"
-  let offset = 0,
-    offsetTarget = 0,
+  let layout: Layout = "shelf"
+  let offset = middle,
+    offsetTarget = middle,
     clock = 0
   const tmpQ = new THREE.Quaternion(),
     tmpV = new THREE.Vector3()
@@ -411,22 +417,21 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
     const narrow = aspect < 1.1 ? 0.72 : 1
     out.s = 1
     if (which === "skewed") {
-      out.p.set(k * 0.4 * narrow + 0.15, k * 0.3 - 0.15, -k * 0.62)
+      out.p.set(k * 0.48 * narrow + 0.15, k * 0.36 - 0.15, -k * 0.744)
       fromEuler(0.16, -0.62, 0.04, out.q)
       out.s = smooth(8.5, 6.5, Math.abs(k))
     } else if (which === "wave") {
-      const phase = k * 0.62 + clock * 0.45
-      out.p.copy(waveAxis).multiplyScalar(k * 0.5 * narrow).addScaledVector(wavePerp, Math.sin(phase) * 0.34)
+      const phase = k * 0.62
+      out.p.copy(waveAxis).multiplyScalar(k * 0.6 * narrow).addScaledVector(wavePerp, Math.sin(phase) * 0.34)
       out.p.x += 0.55 * narrow
       fromEuler(0.1, -0.35, 0.1, out.q)
       out.q.premultiply(tmpQ.setFromAxisAngle(waveAxis, Math.sin(phase) * 0.85))
       out.s = 0.92 * smooth(9.5, 7.5, Math.abs(k))
     } else if (which === "shelf") {
-      const gap = Math.sign(k) * Math.min(Math.abs(k), 1) * 0.42
-      out.p.set((k * 0.2 + gap) * narrow, -0.12, -Math.abs(k) * 0.08)
-      const turn = THREE.MathUtils.clamp(k * 0.11, -0.55, 0.55)
-      fromEuler(-0.05, Math.PI / 2 - turn - Math.sign(k) * Math.min(1, Math.abs(k)) * 0.18, 0, out.q)
-      out.s = smooth(10.4, 9.2, Math.abs(k))
+      // Face the printed spine towards the viewer and fan the outer covers inward.
+      out.p.set(k * 0.68, -0.08, -Math.min(Math.abs(k), 3) * 0.075)
+      fromEuler(0, Math.PI / 2 + Math.tanh(k / 2) * 0.14, 0, out.q)
+      out.s = 1.32 * smooth(9, 7, Math.abs(k))
     } else {
       const a = k * 0.3,
         R = 4.4
@@ -434,6 +439,7 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
       fromEuler(0.1 - Math.sin(a) * 0.12, -a * 1.05, -0.04 - Math.sin(a) * 0.08, out.q)
       out.s = smooth(6.4, 5, Math.abs(k))
     }
+    if (which !== "shelf") out.s *= 1.12
     // Hover: pull the case towards you (or up off the shelf).
     const c = cases[j]
     if (c.hover > 0.001) {
@@ -444,7 +450,7 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
   }
   const cameraFor = (which: Layout) =>
     which === "shelf"
-      ? new THREE.Vector3(0, 0.25, aspect < 1.1 ? 9.5 : 6.6)
+      ? new THREE.Vector3(0, 0.04, THREE.MathUtils.clamp(10.8 / aspect, 4.2, 6.8))
       : which === "arc"
         ? new THREE.Vector3(0, 0.5, aspect < 1.1 ? 11 : 8.4)
         : new THREE.Vector3(0, 0, aspect < 1.1 ? 12 : 9)
@@ -456,9 +462,12 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
   const orbit = { yaw: 0.32, pitch: -0.08, vy: 0, vp: 0 }
   const detailPose = (out: Pose, lid: number) => {
     const scale = aspect < 1.1 ? 0.95 : 1.28
-    out.p.set((aspect < 1.1 ? 0.35 : -0.25) + 0.62 * lid * scale, aspect < 1.1 ? 0.55 : 0.02, 2.4)
-    const sway = Math.sin(clock * 0.6) * 0.06
-    fromEuler(orbit.pitch + Math.sin(clock * 0.45) * 0.03, orbit.yaw * (1 - lid * 0.55) + sway, 0, out.q)
+    out.p.set(aspect < 1.1 ? 0 : -0.65, aspect < 1.1 ? 0.65 : 0.02, 2.4)
+    fromEuler(orbit.pitch, orbit.yaw, 0, out.q)
+    // Keep the midpoint between the opened lid and tray on the inspection axis.
+    const hingeAngle = lid * 2.98
+    tmpV.set(W * (Math.cos(hingeAngle) - 1) / 4, 0, W * Math.sin(hingeAngle) / 4)
+    out.p.addScaledVector(tmpV.applyQuaternion(out.q), -scale)
     out.s = scale
     return out
   }
@@ -493,14 +502,14 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
 
   function step(dt: number) {
     clock += dt
-    if (!dragging && focused === null && !hovered) offsetTarget += dt * 0.16
+    if (focused === null && hovered === null && drag === null) offsetTarget += dt * 0.16
     offset += (offsetTarget - offset) * (1 - Math.exp(-dt * 7))
     camera.position.lerp(focused === null ? cameraFor(layout) : cameraFor("skewed"), 1 - Math.exp(-dt * 3))
     camera.lookAt(0, 0, 0)
 
     if (focused !== null && !dragging) {
-      orbit.yaw += orbit.vy
-      orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + orbit.vp, -0.7, 0.7)
+      orbit.yaw += orbit.vy * dt
+      orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + orbit.vp * dt, -Math.PI / 2, Math.PI / 2)
       orbit.vy *= Math.exp(-dt * 3)
       orbit.vp *= Math.exp(-dt * 3)
     }
@@ -577,8 +586,8 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
       const slide = layout === "shelf" ? 0 : c.hover * 0.5
       c.disc.position.x = DISC_X + slide
       c.disc.position.z = -D / 2 + D * 0.62 + 0.022 + c.hover * 0.03
-      c.discMesh.rotation.z -= dt * (c.hover * 2.6 + (isFocus ? 0.45 : 0))
-      if (!isFocus && c.hover < 0.01) c.discMesh.rotation.z *= 1 - Math.min(1, dt * 2.5)
+      if (!isFocus && c.hover > 0.01) c.discMesh.rotation.z -= dt * c.hover * 2.6
+      else c.discMesh.rotation.z = wrap(c.discMesh.rotation.z, 2 * Math.PI) * Math.exp(-dt * 5)
     })
     return busy || Math.abs(offsetTarget - offset) > 0.0005
   }
@@ -612,6 +621,8 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
 
   const onDown = (e: PointerEvent) => {
     if (!e.isPrimary || e.button !== 0) return
+    if (focused !== null) orbit.vy = orbit.vp = 0
+    canvas.setPointerCapture(e.pointerId)
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, t: e.timeStamp, v: 0 }
   }
   const onMove = (e: PointerEvent) => {
@@ -620,24 +631,24 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
         dy = e.clientY - drag.ly
       if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) {
         // Let vertical touch swipes scroll the page.
-        if (e.pointerType === "touch" && Math.abs(e.clientY - drag.y) > Math.abs(e.clientX - drag.x)) {
+        if (focused === null && e.pointerType === "touch" && Math.abs(e.clientY - drag.y) > Math.abs(e.clientX - drag.x)) {
           drag = null
           return
         }
         drag.moved = true
         dragging = true
-        canvas.setPointerCapture(e.pointerId)
         canvas.style.cursor = "grabbing"
         setHover(null)
       }
       if (drag.moved) {
         if (focused !== null) {
           orbit.yaw += dx * 0.009
-          orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + dy * 0.006, -0.7, 0.7)
-          orbit.vy = dx * 0.0025
-          orbit.vp = dy * 0.0015
+          orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + dy * 0.009, -Math.PI / 2, Math.PI / 2)
+          const seconds = Math.max(8, e.timeStamp - drag.t) / 1000
+          orbit.vy = THREE.MathUtils.clamp(dx * 0.003 / seconds, -3, 3)
+          orbit.vp = THREE.MathUtils.clamp(dy * 0.003 / seconds, -3, 3)
         } else {
-          const vel = (layout === "shelf" ? -dx : -dx) / stride()
+          const vel = -dx / stride()
           offsetTarget += vel
           drag.v = vel / Math.max(8, e.timeStamp - drag.t)
         }
@@ -660,6 +671,8 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
     dragging = false
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
     canvas.style.cursor = "grab"
+    if (e.type === "pointercancel" || e.timeStamp - g.t > 90) orbit.vy = orbit.vp = 0
+    if (e.type === "pointercancel") return
     if (g.moved) {
       if (focused === null) offsetTarget = Math.round(offsetTarget + THREE.MathUtils.clamp(g.v * 260, -3, 3))
     } else if (focused === null) {
@@ -687,7 +700,7 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
 
   function centerIndex() {
     // The case sitting at slot 0, i.e. nearest the offset.
-    return ((Math.round(offsetTarget) % COUNT) + COUNT) % COUNT
+    return slotIndex(offsetTarget)
   }
   function focus(j: number) {
     if (focused !== null) return
@@ -764,18 +777,9 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
     resize,
     setLayout,
     focus(project: number) {
-      // Open the nearest copy of this project.
-      let best = 0,
-        bestD = Infinity
-      cases.forEach((c, j) => {
-        const d = Math.abs(wrap(j - offset, COUNT))
-        if (c.project === project && d < bestD) {
-          best = j
-          bestD = d
-        }
-      })
-      offsetTarget = offset + wrap(best - offset, COUNT)
-      focus(best)
+      if (!Number.isInteger(project) || project < 0 || project >= releases.length) return
+      offsetTarget = offset + wrap(project - offset, releases.length)
+      focus(slotIndex(offsetTarget))
     },
     focusCenter() {
       focus(centerIndex())

@@ -1,0 +1,33 @@
+.passes { border-top:1px solid var(--rule); padding-top:clamp(55px,6vw,100px); }
+.passes-heading { padding-bottom:clamp(24px,3vw,44px); }
+.passes-heading em { font-family:"Instrument Serif",Georgia,serif; font-weight:400; }
+.pass-gallery { overflow:hidden; color:#edf0f9; background:radial-gradient(ellipse at 50% 24%,#2d3241 0%,#191b23 40%,#0d0e12 80%); }
+.pass-stage { --card:clamp(200px,19vw,294px); --spread:min(29vw,440px); --strap-length:clamp(66px,8vw,120px); position:relative; perspective:1150px; height:calc(var(--strap-length) + var(--card) * 2.205 + 40px); }
+.pass-slot { position:absolute; top:-9px; left:calc(50% - var(--card) / 2); width:var(--card); transform-origin:50% 0; transform:translate3d(calc(var(--side) * var(--spread)),0,-160px) rotateY(calc(var(--side) * -14deg)) scale(.89); filter:blur(1.15px) saturate(.6); opacity:.49; transition:transform 1.05s cubic-bezier(.22,.76,.16,1),opacity .8s,filter .8s; }
+.pass-slot[data-center=true] { transform:translate3d(0,0,22px); filter:none; opacity:1; z-index:2; }
+.pass-slot:focus-within { opacity:1; filter:none; }
+.pass-pendulum { position:relative; display:flex; flex-direction:column; align-items:center; transform-origin:50% 0; transform-style:preserve-3d; animation:pass-breeze 7.8s ease-in-out infinite alternate; animation-delay:var(--phase); }
+@keyframes pass-breeze {
+  0% { transform:rotateZ(-2.4deg) rotateY(-7deg) rotateX(1deg); }
+  55% { transform:rotateZ(1.3deg) rotateY(4deg) rotateX(-1.5deg); }
+  100% { transform:rotateZ(2.2deg) rotateY(7deg) rotateX(1deg); }
+}
+.pass-ribbon { width:9%; height:var(--strap-length); border-inline:1px dashed #c3cee74d; background:repeating-linear-gradient(28deg,transparent 0 2px,#07091045 2px 3px),linear-gradient(90deg,#171a25,var(--strap) 43%,#2c3041 83%,var(--strap)); box-shadow:2px 1px 1px #06080e88; }
+.pass-hook { position:relative; width:8%; height:23px; margin-top:-4px; border:3px solid #a7acb6; border-top-color:#565c69; border-radius:3px 3px 8px 8px; box-shadow:inset 1px 1px 1px #050506,1px 1px 1px #050506; z-index:1; }
+.pass-sleeve { display:block; position:relative; width:100%; margin-top:-5px; padding:6% 3% 3%; cursor:pointer; text-align:left; border-radius:5px 5px 9px 9px; border:1px solid #828899; color:#f6f6f4; background:linear-gradient(115deg,#8b90a355,#202331 35%,#555a6777); box-shadow:inset 1px 1px 2px #d9e2ff56,inset -2px -3px 2px #08090d,3px 4px 0 #1a1c23,5px 13px 18px #02030866; }
+.pass-sleeve { transform-origin:50% 0; transition:transform 1.05s cubic-bezier(.22,.76,.16,1); }
+.pass-slot[data-center=true] .pass-sleeve { transform:scale(1.5); }
+.pass-sleeve::before { content:""; position:absolute; width:15%; height:4px; top:2%; left:42.5%; border-radius:4px; background:#101116; box-shadow:0 1px 0 #aeb4c3; }
+.pass-sleeve::after { content:""; position:absolute; inset:1px; border-radius:inherit; pointer-events:none; background:linear-gradient(112deg,transparent 16%,#e6edff10 33%,transparent 47%,#eef2ff12 91%,transparent); }
+.pass-insert { display:flex; flex-direction:column; padding:6%; background:#1b1d25; border:1px solid #444958; border-top:3px solid var(--strap); }
+.pass-org,.pass-bottom { font:500 clamp(8px,.78vw,11px)/1.2 var(--mono); letter-spacing:.06em; text-transform:uppercase; }
+.pass-insert img { width:100%; aspect-ratio:1.53; object-fit:cover; margin:7% 0; border-radius:2px; }
+.pass-insert strong { min-height:2.1em; font:550 clamp(19px,1.9vw,30px)/1.03 Geist,sans-serif; letter-spacing:-.045em; }
+.pass-bottom { display:flex; justify-content:space-between; align-items:center; gap:4%; border-top:1px solid #484b55; padding-top:6%; margin-top:6%; color:#c5cad7; }
+.pass-bottom i { width:36%; height:15px; background:repeating-linear-gradient(90deg,#ccd0d9 0 2px,transparent 2px 4px,#ccd0d9 4px 5px,transparent 5px 8px,#ccd0d9 8px 11px,transparent 11px 13px); }
+.pass-caption { text-align:center; width:min(90%,570px); margin:0 auto; min-height:120px; padding-bottom:35px; }
+.pass-caption strong { font:500 11px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:#b5c1ff; }
+.pass-caption p { margin:8px 0 0; font-size:clamp(14px,1.2vw,18px); animation:pass-text .5s ease-out; }
+@keyframes pass-text { from { opacity:.25; transform:translateY(4px); } }
+@media(max-width:650px){ .pass-stage { --card:clamp(150px,46vw,235px); --spread:40vw; --strap-length:65px; } }
+@media(prefers-reduced-motion:reduce){ .pass-slot,.pass-sleeve {transition:none} .pass-pendulum,.pass-caption p {animation:none} }

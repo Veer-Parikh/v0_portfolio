@@ -11,7 +11,7 @@ export type Release = {
 
 export const releases: Release[] = [
   {
-    art: "/sleeves/1.svg",
+    art: "/educonnect.jpeg",
     title: "SVKM EduConnect",
     category: "Education infrastructure",
     summary:
@@ -29,7 +29,7 @@ export const releases: Release[] = [
     colors: ["#b5c5af", "#1e4637", "#d9e4b8"],
   },
   {
-    art: "/sleeves/3.svg",
+    art: "/sleeves/stockpilot.png",
     title: "IMS",
     category: "Inventory intelligence",
     summary:
@@ -40,7 +40,7 @@ export const releases: Release[] = [
     linkLabel: "Live demo",
   },
   {
-    art: "/sleeves/4.svg",
+    art: "/sleeves/nexgate.png",
     title: "NexGate",
     category: "Community operations",
     summary:
@@ -50,7 +50,7 @@ export const releases: Release[] = [
     url: "https://github.com/Veer-Parikh/NexGate",
   },
   {
-    art: "/sleeves/5.svg",
+    art: "/sleeves/educare.png",
     title: "EduCare",
     category: "Applied AI for learning",
     summary:

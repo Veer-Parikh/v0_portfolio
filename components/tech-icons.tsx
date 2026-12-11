@@ -1,7 +1,7 @@
 "use client"
 
 import type { ComponentType } from "react"
-import { Bot, Boxes, ChartLine, FileSearch, Languages, MessageSquareCode, Soup } from "lucide-react"
+import { Bot, Boxes, DatabaseZap, ChartLine, FileSearch, Languages, MessageSquareCode, Soup } from "lucide-react"
 import {
   SiC,
   SiCanva,
@@ -59,6 +59,7 @@ const icons: Record<string, ComponentType<{ className?: string; "aria-hidden"?: 
   PostgreSQL: SiPostgresql,
   MySQL: SiMysql,
   Supabase: SiSupabase,
+  Neon: DatabaseZap,
   Firebase: SiFirebase,
   Python: SiPython,
   NumPy: SiNumpy,

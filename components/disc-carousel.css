@@ -47,6 +47,9 @@
   cursor: grab;
   outline-offset: -4px !important;
 }
+.cd-stage[data-focus="true"] .cd-canvas {
+  touch-action: none;
+}
 .cd-caption,
 .cd-help,
 .cd-notes,

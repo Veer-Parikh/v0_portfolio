@@ -186,6 +186,7 @@ export default function TraceSection() {
     const play = () => {
       if (!ready || played || !(window as Window & { __introDone?: boolean }).__introDone || motion.matches) return
       played = true
+      observer.disconnect()
       const start = performance.now()
       const tick = (now: number) => {
         const progress = clamp01((now - start) / PLAYBACK_MS)
@@ -199,14 +200,6 @@ export default function TraceSection() {
       play()
     }, { rootMargin: "-8% 0px -22% 0px", threshold: 0.9 })
     observer.observe(line)
-    const reset = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting || !played || motion.matches) return
-      cancelAnimationFrame(raf)
-      played = false
-      ready = false
-      render(0)
-    })
-    reset.observe(host)
     window.addEventListener("intro:done", play)
     const finish = () => {
       if (!motion.matches) return
@@ -218,7 +211,6 @@ export default function TraceSection() {
     return () => {
       observer.disconnect()
       cancelAnimationFrame(raf)
-      reset.disconnect()
       window.removeEventListener("intro:done", play)
       motion.removeEventListener("change", finish)
     }

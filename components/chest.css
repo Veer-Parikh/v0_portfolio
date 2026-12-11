@@ -1,0 +1,18 @@
+.toolkit { padding-block:clamp(60px,7vw,112px); border-top:1px solid var(--rule); }
+.chest-track { margin-top:24px; }
+.chest-track::after {content:"";display:block;height:210svh}
+.chest-stage {position:sticky;top:70px;display:grid;grid-template-columns:minmax(190px,.65fr) minmax(0,1.5fr);align-items:center;gap:3%;min-height:min(75svh,680px)}
+.chest-space {position:relative;min-width:0}
+.chest-model {display:block;width:100%;height:clamp(320px,65svh,640px);touch-action:pan-y;cursor:grab}
+.chest-model:active {cursor:grabbing}
+.chest-space p,.chest-index {font:10px/1.4 var(--mono);color:var(--quiet);letter-spacing:.08em;text-transform:uppercase}
+.chest-space p {text-align:center;margin:0}
+.chest-readout h3 {font:400 clamp(32px,4vw,70px)/1 "Instrument Serif",Georgia,serif;letter-spacing:-.045em;margin:12px 0 20px}
+.chest-selectors,.chest-inventory {display:flex;flex-wrap:wrap;gap:6px}
+.chest-selectors button {font:11px var(--mono);background:transparent;color:var(--quiet);border:1px solid var(--rule);border-radius:4px;padding:8px;cursor:pointer}
+.chest-selectors [aria-pressed=true] {background:var(--blue);color:white}
+.chest-inventory {list-style:none;padding:0;margin:18px 0;gap:9px 16px}
+.chest-inventory li {display:flex;align-items:center;gap:7px;font-size:13px}
+.chest-inventory svg {width:17px;height:17px}
+@media(max-width:760px){.chest-stage{grid-template-columns:1fr;gap:6px;align-content:center}.chest-model{height:clamp(210px,39svh,360px)}.chest-readout h3{margin:6px 0 10px}.chest-inventory{min-height:44px;margin:10px 0}}
+@media(max-height:580px),(prefers-reduced-motion:reduce){.chest-track::after{display:none}.chest-stage{position:relative;top:0}}

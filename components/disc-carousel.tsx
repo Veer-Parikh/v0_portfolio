@@ -30,8 +30,8 @@ export default function DiscCarousel() {
   const room = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
   const scene = useRef<DiscScene | null>(null)
-  const [layout, setLayout] = useState<Layout>("skewed")
-  const [center, setCenter] = useState(0)
+  const [layout, setLayout] = useState<Layout>("shelf")
+  const [center, setCenter] = useState(Math.floor(releases.length / 2))
   const [hover, setHover] = useState<number | null>(null)
   const [focus, setFocus] = useState<number | null>(null)
   const [view, setView] = useState<"stage" | "index">("stage")
@@ -71,7 +71,7 @@ export default function DiscCarousel() {
       return
     }
     scene.current = s
-    setLayout("skewed")
+    setLayout("shelf")
     setFocus(null)
     const ro = new ResizeObserver(() => s.resize())
     const io = new IntersectionObserver((es) => s.setVisible(es[es.length - 1].isIntersecting), { rootMargin: "120px" })

@@ -9,6 +9,9 @@ import "@/components/specimen-loader.css"
 import "@/components/hero-constellation.css"
 import "@/components/trace-section.css"
 import "@/components/toolkit.css"
+import "@/components/chest.css"
+import "@/components/leadership.css"
+import "@/components/contact.css"
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://veerparikh.dev"),
