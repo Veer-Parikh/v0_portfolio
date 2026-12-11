@@ -1,0 +1,395 @@
+/* Career trace section, played automatically on entry. Everything derives from --p (0..1), set by JS.
+ * Default --p is 1, so without JS (or with reduced motion) it shows the finished response. */
+.trace-section {
+  border-top: 1px solid var(--rule);
+  padding-top: clamp(40px, 4vw, 72px);
+  padding-bottom: clamp(40px, 5vw, 80px);
+}
+.trace-scroll {
+  --p: 1;
+  position: relative;
+}
+.trace-head h2 {
+  font-size: clamp(44px, 5.4vw, 92px);
+}
+
+.trace-panel {
+  --label: clamp(180px, 22%, 290px);
+  --took: 84px;
+  margin-top: clamp(24px, 3vw, 44px);
+  font: 400 11px/1 var(--mono);
+  color: var(--quiet);
+}
+
+/* ── Request line ────────────────────────────── */
+.trace-req {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ground) 80%, #1b2030);
+  font-family: "Xanh Mono", var(--mono);
+  font-size: clamp(13px, 1.1vw, 16px);
+  color: var(--ink);
+}
+.trace-method {
+  padding: 3px 7px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--blue) 22%, transparent);
+  color: #9fb1ff;
+  font: 500 11px/1 var(--mono);
+  letter-spacing: 0.06em;
+}
+.trace-req-text {
+  white-space: pre;
+}
+.trace-caret {
+  width: 0.55em;
+  height: 1.05em;
+  margin-left: -6px;
+  background: var(--blue);
+  animation: tr-blink 1.05s step-end infinite;
+}
+[data-state="ok"] .trace-caret {
+  opacity: 0;
+  animation: none;
+}
+.trace-req-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+  font: 400 11px var(--mono);
+}
+.trace-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--rule);
+  color: var(--quiet);
+  letter-spacing: 0.08em;
+  transition:
+    color 0.25s,
+    border-color 0.25s,
+    background 0.25s;
+}
+.trace-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+[data-state="pending"] .trace-pill {
+  color: #f0b45a;
+  border-color: color-mix(in srgb, #f0b45a 40%, transparent);
+}
+[data-state="pending"] .trace-pill::before {
+  animation: tr-pulse 0.8s ease-in-out infinite;
+}
+[data-state="ok"] .trace-pill {
+  color: #57d38c;
+  border-color: color-mix(in srgb, #57d38c 40%, transparent);
+  background: color-mix(in srgb, #57d38c 8%, transparent);
+}
+.trace-latency {
+  min-width: 7ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Waterfall ───────────────────────────────── */
+.trace-axis,
+.trace-row {
+  display: grid;
+  grid-template-columns: var(--label) 1fr var(--took);
+  align-items: center;
+  column-gap: 18px;
+}
+.trace-axis {
+  height: 30px;
+  margin-top: 14px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  opacity: calc((var(--p) - var(--sent)) * 12);
+}
+.trace-axis-track {
+  position: relative;
+  height: 100%;
+}
+.trace-axis-track span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+  border-left: 1px solid var(--rule);
+}
+.trace-axis-track .now {
+  color: var(--blue);
+  border-left-color: var(--blue);
+}
+.trace-axis-took {
+  text-align: right;
+}
+
+.trace-rows {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.trace-row {
+  /* This row's own 0..1 reveal, from the shared playback progress. */
+  --r: clamp(0, calc((var(--p) - var(--row-start) - var(--i) * var(--row-gap)) / var(--row-len)), 1);
+  --in: min(1, calc(var(--r) * 3));
+  position: relative;
+  height: clamp(24px, 3.2vh, 31px);
+  cursor: default;
+}
+.trace-row::before {
+  content: "";
+  position: absolute;
+  inset: 1px -10px;
+  border-radius: 3px;
+  background: rgba(69, 102, 255, 0.07);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+[data-state="ok"] .trace-row.on::before {
+  opacity: 1;
+}
+.trace-name {
+  position: relative;
+  padding-left: calc(var(--depth) * 14px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trace-name,
+.trace-took {
+  opacity: var(--in);
+  transform: translateY(calc((1 - var(--in)) * 6px));
+}
+.trace-name b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.trace-row:not(.root) .trace-name::before {
+  content: "└ ";
+  color: var(--rule);
+}
+.trace-track {
+  position: relative;
+  height: 100%;
+}
+.trace-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dotted color-mix(in srgb, var(--rule) 70%, transparent);
+  opacity: var(--in);
+}
+.trace-bar {
+  position: absolute;
+  top: 50%;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--blue) 72%, var(--ground));
+  transform-origin: left center;
+  transform: scaleX(var(--r));
+  transition: background 0.2s;
+}
+[data-state="ok"] .trace-row.on .trace-bar {
+  background: var(--blue);
+}
+.trace-row.root .trace-bar {
+  background: color-mix(in srgb, var(--quiet) 22%, var(--ground));
+  border: 1px solid color-mix(in srgb, var(--quiet) 35%, transparent);
+}
+.trace-bar i {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ground);
+}
+.trace-row.point .trace-bar {
+  width: 10px !important;
+  margin-left: -5px;
+  border-radius: 0;
+  transform: rotate(45deg) scale(calc(var(--r) * 0.85));
+}
+.trace-row.open .trace-bar {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 5px, rgba(255, 255, 255, 0.18) 5px 9px);
+  background-size: 26px 100%;
+  border-radius: 2px 0 0 2px;
+  animation: tr-stream 1.1s linear infinite;
+}
+.trace-row.open .trace-bar::after {
+  content: "";
+  position: absolute;
+  right: -7px;
+  top: -2px;
+  border: 7px solid transparent;
+  border-left-color: var(--blue);
+  border-right: 0;
+}
+.trace-took {
+  text-align: right;
+}
+.trace-row.open .trace-took {
+  color: var(--blue);
+}
+/* Playhead follows the spans as they resolve, then parks on NOW. */
+.trace-playhead {
+  --run: clamp(0, calc((var(--p) - var(--row-start)) / (var(--done) - var(--row-start))), 1);
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--label) + 18px + (100% - var(--label) - var(--took) - 36px) * var(--now-f) * var(--run));
+  width: 1px;
+  background: var(--blue);
+  box-shadow: 0 0 12px var(--blue);
+  pointer-events: none;
+  opacity: calc((var(--p) - var(--sent)) * 12);
+}
+
+/* ── Response ────────────────────────────────── */
+.trace-response {
+  --resp: clamp(0, calc((var(--p) - var(--done)) / 0.06), 1);
+  opacity: var(--resp);
+  transform: translateY(calc((1 - var(--resp)) * 10px));
+}
+.trace-status {
+  display: flex;
+  gap: 22px;
+  padding-top: 14px;
+  color: var(--quiet);
+}
+.trace-status .ok {
+  color: #57d38c;
+}
+.trace-hint {
+  margin-left: auto;
+  opacity: 0.6;
+}
+.trace-out {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 32px;
+  padding-top: 14px;
+}
+.trace-body {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font: 400 12px/1.65 var(--mono);
+  color: var(--quiet);
+  white-space: pre;
+  overflow: hidden;
+}
+.trace-body span {
+  /* Body lines land one after another. */
+  opacity: clamp(0, calc((var(--p) - var(--done) - 0.02 - var(--k) * 0.018) * 40), 1);
+}
+.trace-body b {
+  font-weight: 400;
+  color: #9fb1ff;
+}
+.trace-body em {
+  font-style: normal;
+  color: var(--ink);
+}
+.trace-inspect {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px 22px;
+  padding-top: 14px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.trace-inspect-id {
+  color: var(--ink);
+}
+.trace-inspect-id b {
+  font-weight: 500;
+  color: var(--blue);
+}
+.trace-inspect em {
+  font-style: normal;
+  color: var(--ink);
+}
+
+@keyframes tr-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes tr-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes tr-stream {
+  to {
+    background-position: 26px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trace-caret,
+  .trace-row.open .trace-bar,
+  [data-state="pending"] .trace-pill::before {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .trace-panel {
+    --label: 128px;
+    --took: 58px;
+    font-size: 10px;
+  }
+  .trace-name {
+    font-size: 0;
+  }
+  .trace-name b,
+  .trace-row:not(.root) .trace-name::before {
+    font-size: 10px;
+  }
+  .trace-latency,
+  .trace-hint {
+    display: none;
+  }
+  .trace-axis-label,
+  .trace-axis-took {
+    visibility: hidden;
+  }
+  .trace-axis-track span {
+    font-size: 0;
+    padding-left: 4px;
+  }
+  .trace-axis-track span::after {
+    content: attr(data-short);
+    font-size: 9px;
+  }
+  .trace-out {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}

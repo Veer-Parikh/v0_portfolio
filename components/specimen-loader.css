@@ -1,0 +1,126 @@
+.specimen-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #08090b;
+  color: #f4f5f7;
+  cursor: pointer;
+  will-change: clip-path;
+}
+.intro-seen .specimen-loader {
+  display: none;
+}
+:root.intro-running {
+  overflow: hidden;
+}
+.sl-stage {
+  width: min(88vw, 63vh);
+  height: auto;
+  overflow: visible;
+  font-family: var(--mono);
+}
+.sl-guide {
+  opacity: 0;
+}
+.sl-guide line,
+.sl-side {
+  stroke: #3a4a7a;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.sl-side {
+  stroke-dasharray: 4 6;
+  opacity: 0;
+}
+.sl-guide text,
+.sl-hud text {
+  fill: #7c86a2;
+  font-size: 17px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sl-guide .sl-value {
+  fill: #4f5a78;
+  font-size: 15px;
+}
+.sl-hud .sl-counter {
+  fill: #f4f5f7;
+}
+.sl-main {
+  fill: #f4f5f7;
+  fill-opacity: 0;
+  stroke: #9db2ff;
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.specimen-loader:not([data-phase="trace"]):not([data-phase="handles"]) .sl-main {
+  stroke: #33416e;
+}
+.sl-stack,
+.sl-ghost {
+  fill: none;
+  stroke: #8ea4f5;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+}
+.sl-ghost-b {
+  stroke-dasharray: 5 5;
+}
+.sl-handles {
+  opacity: 0;
+}
+.sl-handles line {
+  stroke: #6f86e6;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.sl-handles circle,
+.sl-handles rect {
+  fill: #08090b;
+  stroke: #b8c7ff;
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0);
+  transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.sl-handles rect {
+  fill: #b8c7ff;
+}
+.specimen-loader[data-phase="handles"] .sl-handles :is(circle, rect),
+.specimen-loader[data-phase="reel"] .sl-handles :is(circle, rect) {
+  transform: scale(1);
+}
+.sl-reel {
+  opacity: 0;
+}
+.sl-reel text {
+  fill: #4d566e;
+  font-size: 40px;
+  transition: fill 0.12s;
+}
+.sl-reel text.on {
+  fill: #f4f5f7;
+}
+.sl-code text {
+  fill: #e6e9f2;
+  font-size: 34px;
+  white-space: pre;
+  font-variant-ligatures: contextual;
+}
+.sl-caret {
+  fill: #9db2ff;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .specimen-loader {
+    display: none;
+  }
+}

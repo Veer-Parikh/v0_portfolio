@@ -1,0 +1,412 @@
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/InstrumentSerif.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("/fonts/InstrumentSans.ttf") format("truetype");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Xanh Mono";
+  src: url("/fonts/XanhMono.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+body {
+  font-family: "Instrument Sans", Arial, sans-serif;
+}
+h1,
+h2,
+.sleeve-caption h3 {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.046em;
+}
+h1 {
+  font-size: clamp(112px, 11.6vw, 182px);
+  line-height: 0.79;
+  margin: 32px 0 28px -0.035em;
+}
+h2 {
+  font-size: clamp(61px, 7.5vw, 122px);
+}
+.wordmark {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+.edition,
+.section-meta .meta,
+.rack-legend,
+.stack-id .meta {
+  font-family: "Xanh Mono", monospace;
+  font-size: 12px;
+  font-weight: 400;
+}
+.retrieval-device {
+  position: relative;
+  min-width: 0;
+  align-self: center;
+  --circuit: #8da6f7;
+}
+.stack-stage {
+  position: relative;
+  height: clamp(320px, 34vw, 490px);
+  perspective: 950px;
+  touch-action: pan-y;
+  cursor: grab;
+  isolation: isolate;
+  --plate: clamp(208px, 24vw, 350px);
+}
+.stack-stage:active {
+  cursor: grabbing;
+}
+.plate-shadow {
+  position: absolute;
+  inset: 45% 11% 9%;
+  background: radial-gradient(ellipse, rgba(41, 68, 192, 0.23), transparent 67%);
+  transform: rotate(-13deg);
+}
+.stack-body {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: var(--plate);
+  aspect-ratio: 1.44;
+  transform-style: preserve-3d;
+  transform: translate(-50%, -50%) rotateX(52deg) rotateZ(var(--azimuth));
+}
+.stack-plate {
+  position: absolute;
+  inset: 0;
+  transform: translateZ(calc((var(--level) - 1.5) * var(--plate) * 0.21));
+  transform-style: preserve-3d;
+  border: 1px solid #687aaf;
+  border-radius: 9px;
+  background: linear-gradient(119deg, #18233df7, #151d30f5 36%, #26375bf2);
+  box-shadow:
+    1px 1px 0 #8d9bb7,
+    2px 2px 0 #28334d,
+    3px 3px 0 #20283a,
+    4px 4px 0 #1e2231;
+  color: #8f9fc3;
+  transition:
+    background 0.4s,
+    color 0.4s;
+}
+.stack-plate.lit {
+  background: linear-gradient(110deg, #294987f7, #1e3871f5 50%, #345c9cf7);
+  color: #e4edff;
+  border-color: #c1d1ff;
+  box-shadow:
+    1px 1px 0 #9ab3e5,
+    2px 2px 0 #465e8a,
+    3px 3px 0 #273858;
+}
+.etching {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.retrieval-device figcaption {
+  width: min(100%, 420px);
+  margin: 0 auto;
+}
+.stack-id {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  align-items: center;
+  color: var(--quiet);
+}
+.stack-id > span:last-child {
+  font: 10px var(--mono);
+  letter-spacing: 0;
+}
+.layer-picker {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.layer-picker button {
+  background: none;
+  border: none;
+  color: var(--quiet);
+  padding: 6px 3px;
+  font-size: 12px;
+}
+.layer-picker button + button {
+  border-left: 1px solid var(--rule);
+}
+.layer-picker button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--ground);
+}
+.retrieval-device figcaption p {
+  min-height: 2.6em;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.35;
+  margin-top: 8px;
+}
+.proof-film {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0c0d10;
+  color: #f1f1f2;
+  pointer-events: none;
+  animation: film-exit 2.65s linear both;
+}
+.proof-frame {
+  position: relative;
+  width: min(77vw, 570px, 77vh);
+  aspect-ratio: 1.26;
+}
+.proof-header,
+.proof-footer {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font:
+    11px "Xanh Mono",
+    monospace;
+  color: #adb5c9;
+  letter-spacing: 0.06em;
+}
+.proof-header {
+  top: -28px;
+}
+.proof-footer {
+  bottom: -26px;
+}
+.proof-footer i {
+  width: 40%;
+  height: 1px;
+  background: #8297d5;
+  transform-origin: left;
+  animation: proof-measure 2.35s linear both;
+}
+.glyph-sheet,
+.type-matrix,
+.name-tiles {
+  position: absolute;
+  inset: 0;
+}
+.glyph-sheet {
+  border-inline: 1px dashed #49506e;
+  animation: glyph-phase 2.65s both;
+}
+.metric {
+  position: absolute;
+  width: 100%;
+  border-top: 1px solid #333b5b;
+  color: #9faecf;
+}
+.metric span {
+  position: absolute;
+  right: 2px;
+  bottom: 3px;
+  font: 8px var(--mono);
+  letter-spacing: 0.14em;
+}
+.m-cap {
+  top: 9%;
+}
+.m-mid {
+  top: 36%;
+}
+.m-base {
+  bottom: 9%;
+}
+.glyph-reel {
+  height: 100%;
+  position: absolute;
+  left: 3%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  font:
+    clamp(15px, 3vw, 35px) "Xanh Mono",
+    monospace;
+  color: #646878;
+}
+.glyph-reel b {
+  color: #fff;
+}
+.proof-outline {
+  position: absolute;
+  left: 15%;
+  top: 5%;
+  width: 70%;
+  height: 90%;
+  overflow: visible;
+}
+.construction {
+  fill: none;
+  stroke: #4d608f;
+  stroke-width: 0.6;
+  stroke-dasharray: 3 2;
+}
+.glyph-v {
+  fill: transparent;
+  stroke: #c8d5f9;
+  stroke-width: 1;
+  stroke-dasharray: 940;
+  animation: trace-letter 1.02s both;
+}
+.type-matrix {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  animation: matrix-phase 2.65s both;
+}
+.type-matrix span {
+  display: grid;
+  place-items: center;
+  border: 1px solid #30384c;
+  font-family: "Instrument Sans", sans-serif;
+  font-size: clamp(34px, 5vw, 75px);
+  line-height: 1;
+  letter-spacing: -0.07em;
+}
+.name-tiles {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  animation: name-phase 2.65s both;
+}
+.name-tiles > div {
+  display: flex;
+}
+.name-tiles span {
+  width: 16.66%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1px dotted #464e68;
+  font:
+    clamp(28px, 6.8vw, 90px)/1 "Xanh Mono",
+    monospace;
+}
+@keyframes trace-letter {
+  0% {
+    stroke-dashoffset: 940;
+  }
+  65% {
+    fill: transparent;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    fill: #f5f5f8;
+  }
+}
+@keyframes glyph-phase {
+  0%,
+  38% {
+    opacity: 1;
+  }
+  41%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes matrix-phase {
+  0%,
+  39% {
+    opacity: 0;
+  }
+  41%,
+  56% {
+    opacity: 1;
+  }
+  58%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes name-phase {
+  0%,
+  55% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  61%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes proof-measure {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes film-exit {
+  0%,
+  85% {
+    opacity: 1;
+    visibility: visible;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (max-width: 650px) {
+  .identity h1 {
+    font-size: clamp(86px, 22vw, 126px);
+    line-height: 0.79;
+  }
+  .wordmark {
+    font-size: 19px;
+  }
+  .stack-stage {
+    height: 277px;
+    --plate: 200px;
+  }
+  .retrieval-device {
+    margin-top: 5px;
+  }
+  .retrieval-device figcaption {
+    width: 96%;
+  }
+  .stack-id .meta {
+    font-size: 10px;
+  }
+  .sleeve-caption h3 {
+    font-size: 34px;
+  }
+  .rack-heading h2 {
+    font-size: 62px;
+  }
+  .proof-frame {
+    width: 82vw;
+  }
+  .edition {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .proof-film {
+    display: none;
+  }
+  .stack-plate {
+    transition: none;
+  }
+}

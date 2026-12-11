@@ -1,0 +1,29 @@
+.toolkit {
+  border-top: 1px solid var(--rule);
+  padding-top: clamp(62px, 7vw, 118px);
+  padding-bottom: clamp(62px, 7vw, 118px);
+}
+.toolkit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  margin: clamp(28px, 4vw, 56px) 0 0;
+  border-top: 1px solid var(--rule);
+}
+.toolkit-grid > div {
+  padding: 18px 24px 22px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.toolkit-grid dt {
+  font: 500 10px/1.3 var(--mono);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+.toolkit-grid .focus dt {
+  color: var(--blue);
+}
+.toolkit-grid dd {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+}

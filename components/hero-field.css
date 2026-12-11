@@ -1,0 +1,210 @@
+.specimen-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 60% 55% at 30% 55%, rgba(48, 72, 170, 0.16), transparent 70%),
+    radial-gradient(ellipse 40% 50% at 85% 20%, rgba(69, 102, 255, 0.08), transparent 70%);
+}
+.field-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+.specimen-hero .hero-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(620px, calc(100svh - 74px), 980px);
+  pointer-events: none;
+}
+.specimen-hero a {
+  pointer-events: auto;
+}
+.hero-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: clamp(22px, 3vh, 36px);
+  color: var(--quiet);
+  font-family: "Xanh Mono", var(--mono);
+  font-size: 11px;
+}
+.hero-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.hero-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: clamp(18px, 4vh, 48px);
+}
+.hero-name {
+  display: flex;
+  flex-direction: column;
+  font-family: "Instrument Serif", Georgia, serif;
+  font-weight: 400;
+  font-size: min(25vw, 36svh, 380px);
+  line-height: 0.82;
+  letter-spacing: 0;
+  margin: 0;
+  color: var(--ink);
+  transition: color 0.4s;
+}
+.hero-name span {
+  display: block;
+  color: inherit;
+  width: max-content;
+  white-space: nowrap;
+}
+.hero-name em {
+  font-style: normal;
+  color: var(--blue);
+}
+/* Once the WebGL field has taken over, the text stays for SEO / a11y / selection only. */
+.field-ready .hero-name,
+.field-ready .hero-name span,
+.field-ready .hero-name em {
+  color: transparent;
+}
+.hero-aside {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: min(36%, 430px);
+  transform: translateY(-100%);
+  padding-bottom: 2.4vh;
+}
+.hero-aside .occupation {
+  font-size: clamp(22px, 2.1vw, 34px);
+}
+.hero-aside .bio {
+  max-width: 34ch;
+}
+.specimen-hero .hero-foot {
+  position: relative;
+}
+.hero-hint {
+  opacity: 0.6;
+}
+.field-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s 0.6s;
+}
+.field-ready .field-guides {
+  opacity: 1;
+}
+.field-guide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed rgba(120, 140, 210, 0.22);
+}
+.field-guide span,
+.field-guide b {
+  position: absolute;
+  right: clamp(24px, 5vw, 82px);
+  font: 400 9px/1 var(--mono);
+  letter-spacing: 0.1em;
+  color: #66708d;
+}
+.field-guide span {
+  bottom: 5px;
+}
+.field-guide b {
+  top: 5px;
+  font-weight: 400;
+  color: #4b5470;
+}
+.field-lens {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+.field-lens i {
+  position: absolute;
+  left: calc(var(--r, 46px) * -1);
+  top: calc(var(--r, 46px) * -1);
+  width: calc(var(--r, 46px) * 2);
+  height: calc(var(--r, 46px) * 2);
+  border: 1px solid rgba(160, 180, 255, 0.55);
+  border-radius: 50%;
+  box-shadow: 0 0 0 6px rgba(69, 102, 255, 0.06);
+}
+.field-lens i::before,
+.field-lens i::after {
+  content: "";
+  position: absolute;
+  background: rgba(160, 180, 255, 0.7);
+}
+.field-lens i::before {
+  left: 50%;
+  top: -7px;
+  width: 1px;
+  height: 7px;
+}
+.field-lens i::after {
+  top: 50%;
+  right: -7px;
+  width: 7px;
+  height: 1px;
+}
+.field-lens span {
+  position: absolute;
+  left: calc(var(--r, 46px) * 0.78 + 10px);
+  top: calc(var(--r, 46px) * 0.78 - 4px);
+  white-space: pre;
+  font: 400 10px var(--mono);
+  color: #a9b8ff;
+  letter-spacing: 0.04em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .specimen-hero .hero-aside,
+  .specimen-hero .hero-meta {
+    animation: enter-index 0.9s 0.2s var(--ease) backwards;
+  }
+  :root.intro-running .specimen-hero .hero-aside,
+  :root.intro-running .specimen-hero .hero-meta {
+    animation-play-state: paused;
+  }
+}
+@media (max-width: 900px) {
+  .hero-meta .hero-meta-mid,
+  .hero-hint,
+  .field-guide span,
+  .field-guide b,
+  .field-lens span {
+    display: none;
+  }
+  .hero-name {
+    font-size: min(30vw, 30svh);
+  }
+  .hero-aside {
+    position: static;
+    transform: none;
+    width: 100%;
+    padding: 28px 0 0;
+  }
+}
+@media (hover: none) {
+  .field-lens span {
+    display: none;
+  }
+}

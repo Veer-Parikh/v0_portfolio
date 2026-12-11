@@ -1,0 +1,212 @@
+/* Embedding-constellation hero. Without JS / WebGL / motion it is a plain, static name hero. */
+.cloud-hero {
+  --p: 0;
+  --mast: 74px;
+  position: relative;
+  /* .intro clips overflow, which would turn this into the sticky stage's scroller. */
+  overflow: visible;
+}
+.cloud-stage {
+  position: relative;
+  overflow: hidden;
+  height: max(600px, calc(100svh - var(--mast)));
+  background:
+    radial-gradient(ellipse 55% 50% at 30% 60%, rgba(48, 72, 170, calc(0.16 + var(--p) * 0.08)), transparent 70%),
+    radial-gradient(ellipse 40% 45% at 85% 20%, rgba(69, 102, 255, 0.07), transparent 70%);
+}
+/* Live: a tall section with a pinned stage, so scrolling scrubs the dissolve. */
+.cloud-hero.live {
+  height: calc(max(600px, calc(100svh - var(--mast))) + 95svh);
+}
+.cloud-hero.live .cloud-stage {
+  position: sticky;
+  top: var(--mast);
+}
+.cloud-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cloud-hero.orbit .cloud-stage {
+  cursor: grab;
+}
+.cloud-hero.dragging .cloud-stage {
+  cursor: grabbing;
+}
+
+.cloud-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  pointer-events: none;
+}
+.cloud-inner a {
+  pointer-events: auto;
+}
+.cloud-hero .hero-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: clamp(22px, 3vh, 36px);
+  color: var(--quiet);
+  font-family: "Xanh Mono", var(--mono);
+  font-size: 11px;
+}
+.cloud-hero .hero-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.cloud-hero .hero-hint {
+  opacity: calc(0.6 * (1 - var(--p) * 3));
+}
+
+.cloud-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 4vh;
+}
+.cloud-name {
+  margin: 0 0 0.16em -0.04em;
+  font-family: Geist, Arial, sans-serif;
+  font-style: normal;
+  font-weight: 600;
+  font-size: min(14.6vw, 31svh, 310px);
+  line-height: 1.05;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.cloud-name span {
+  display: inline-block;
+  color: inherit; /* beats the global `h1 span` accent colour */
+}
+.cloud-baseline {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
+}
+.cloud-name em {
+  font-style: normal;
+  color: var(--blue);
+}
+/* The particles draw the name; the text stays for SEO, screen readers and selection. */
+.cloud-hero.live .cloud-name,
+.cloud-hero.live .cloud-name em {
+  color: transparent;
+}
+.cloud-aside {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: end;
+  gap: 12px 48px;
+  opacity: calc(1 - var(--p) * 2.6);
+  transform: translateY(calc(var(--p) * 30px));
+}
+.cloud-aside .occupation {
+  font-size: clamp(20px, 1.9vw, 30px);
+}
+.cloud-aside .bio {
+  max-width: 38ch;
+  color: var(--quiet);
+}
+.cloud-aside .hero-links {
+  margin-top: 0;
+}
+
+.cloud-caption {
+  position: absolute;
+  left: clamp(24px, 5vw, 82px);
+  bottom: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  opacity: calc((var(--p) - 0.7) * 3.4);
+  transform: translateY(calc((1 - var(--p)) * 20px));
+}
+.cloud-caption span {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: clamp(26px, 2.6vw, 42px);
+  line-height: 1.05;
+}
+.cloud-caption i {
+  font-style: normal;
+}
+@media (hover: none) {
+  .cloud-drag {
+    display: none;
+  }
+}
+.cloud-caption small {
+  font: 500 10px/1.3 var(--mono);
+  letter-spacing: 0.09em;
+  color: var(--quiet);
+}
+
+/* Labels are positioned every frame from the 3D scene. */
+.cloud-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.cloud-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+.cloud-item {
+  margin: -5px 0 0 9px;
+  font: 400 10px var(--mono);
+  letter-spacing: 0.03em;
+  color: #b6bfd8;
+  text-shadow: 0 0 10px var(--ground);
+}
+.cloud-hero:not(.live) .cloud-labels,
+.cloud-hero:not(.live) .cloud-caption {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cloud-hero .hero-meta,
+  .cloud-aside .occupation,
+  .cloud-aside .bio,
+  .cloud-aside .hero-links {
+    animation: enter-index 0.9s 1.4s var(--ease) backwards;
+  }
+  :root.intro-running .cloud-hero * {
+    animation-play-state: paused;
+  }
+}
+@media (max-width: 900px) {
+  .cloud-hero .hero-meta .hero-meta-mid,
+  .cloud-hero .hero-hint {
+    display: none;
+  }
+  .cloud-name {
+    font-size: 27vw;
+    line-height: 0.95;
+  }
+  .cloud-name span {
+    display: block;
+  }
+  .cloud-aside {
+    grid-template-columns: 1fr;
+  }
+  .cloud-aside .hero-links {
+    margin-top: 10px;
+  }
+  .cloud-caption {
+    right: 24px;
+  }
+}

@@ -1,4 +1,4 @@
-// All portfolio content lives here — edit this file to update the site.
+import { releases } from "./discs"
 
 export const profile = {
   name: "Veer Parikh",
@@ -113,92 +113,6 @@ export const experience: ExperienceItem[] = [
   },
 ]
 
-/* ── Work ────────────────────────────────────────────────── */
-
-export type Project = {
-  title: string
-  description: string
-  tags: string[]
-  link: string
-  github: string
-  image: string
-}
-
-export const projects: Project[] = [
-  {
-    title: "SVKM Project",
-    description: "Live project for SVKM schools as backend lead.",
-    tags: ["Node.js", "Express", "MongoDB", "Mongoose"],
-    link: "",
-    github: "",
-    image: "/educonnect.jpeg",
-  },
-  {
-    title: "SkillForge",
-    description: "Microservices LMS with mentor-user architecture.",
-    tags: ["Microservices", "Node.js", "Prisma", "Supabase", "MongoDB", "TypeScript"],
-    link: "",
-    github: "https://github.com/your-username/SkillForge-Backend",
-    image: "/skillforge.png",
-  },
-  {
-    title: "GateHub",
-    description: "Internship project – MyGate clone for society management.",
-    tags: ["Node.js", "Express", "MongoDB"],
-    link: "",
-    github: "https://github.com/your-username/GateHub",
-    image: "/mygate.png",
-  },
-  {
-    title: "Social Sync",
-    description: "Backend contributor for a live video streaming platform.",
-    tags: ["Fastify", "Node.js", "Prisma", "WebSocket", "Socket.IO", "SQL"],
-    link: "",
-    github: "https://github.com/your-username/Social-Sync",
-    image: "/social-sync.png",
-  },
-  {
-    title: "Inventory Management System",
-    description: "Hackathon project with advanced inventory features.",
-    tags: ["React", "Node.js", "MongoDB", "Prisma", "Gemini AI"],
-    link: "https://codeblooded-hackniche3.vercel.app/",
-    github: "https://github.com/your-username/inventory-system",
-    image: "/ims.png",
-  },
-  {
-    title: "EduCare",
-    description: "Teacher-student platform with AI-based analysis.",
-    tags: ["React", "Node.js", "MongoDB", "Prisma", "Gemini AI"],
-    link: "",
-    github: "https://github.com/your-username/educare",
-    image: "/educare.png",
-  },
-  {
-    title: "Repo Reveal",
-    description: "GitHub repository scraper showing repo insights.",
-    tags: ["React", "Node.js", "Cheerio", "Prisma"],
-    link: "",
-    github: "https://github.com/your-username/repo-reveal",
-    image: "/repo-reveal.png",
-  },
-  {
-    title: "Blogify",
-    description: "Blog social media app with search & sentiment analysis.",
-    tags: ["React", "Node.js", "Supabase", "Prisma"],
-    link: "",
-    github: "https://github.com/your-username/Blogify",
-    image: "/blogify.png",
-  },
-  {
-    title: "MindLink",
-    description: "Real-time collaborative coding environment.",
-    tags: ["React", "Node.js", "Gitea", "Socket.IO", "Monaco"],
-    link: "",
-    github: "https://github.com/your-username/MindLink",
-    image: "/mindlink.png",
-  },
-]
-
 /* ── Toolkit ─────────────────────────────────────────────── */
 
 export type StackGroup = { group: string; items: string[]; focus?: boolean }
@@ -288,6 +202,6 @@ export const tickerStats = [
   { label: "Juniors mentored", value: "08" },
   { label: "Hackniche 3.0", value: "Runner-up" },
   { label: "OCI Developer", value: "Professional" },
-  { label: "Projects built", value: String(projects.length).padStart(2, "0") },
+  { label: "Projects built", value: String(releases.length).padStart(2, "0") },
   { label: "Internships", value: "02" },
 ]
