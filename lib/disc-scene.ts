@@ -31,6 +31,7 @@ type Case = {
   disc: THREE.Group
   discMesh: THREE.Mesh
   lid: THREE.Group
+  cover: THREE.Mesh | null
   hit: THREE.Mesh
   project: number
   route: Route
@@ -186,6 +187,25 @@ function paintSpine(ctx: CanvasRenderingContext2D, i: number) {
   ctx.fillText("0" + (i + 1), w / 2, h * 0.965)
 }
 
+// Printed insert for the opened lid's left panel: the project's website art, cover-fit.
+function paintCover(ctx: CanvasRenderingContext2D, i: number, art: HTMLImageElement | null) {
+  const r = releases[i],
+    w = ctx.canvas.width,
+    h = ctx.canvas.height
+  ctx.clearRect(0, 0, w, h)
+  ctx.fillStyle = r.colors[0]
+  ctx.fillRect(0, 0, w, h)
+  if (art) {
+    const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight)
+    const dw = art.naturalWidth * scale,
+      dh = art.naturalHeight * scale
+    ctx.drawImage(art, (w - dw) / 2, (h - dh) / 2, dw, dh)
+  }
+  ctx.strokeStyle = "rgba(238, 240, 245, 0.32)"
+  ctx.lineWidth = 4
+  ctx.strokeRect(10, 10, w - 20, h - 20)
+}
+
 // ---------- Scene -----------------------------------------------------------------
 
 export type DiscSceneEvents = {
@@ -230,6 +250,7 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
   hubGeo.rotateX(Math.PI / 2)
   const stripGeo = new THREE.PlaneGeometry(0.105, H - 0.05)
   const edgeGeo = new THREE.PlaneGeometry(D * 0.92, H - 0.03)
+  const coverGeo = new THREE.PlaneGeometry(W - 0.12, H - 0.12)
   const hitGeo = new THREE.BoxGeometry(W, H, D * 1.4)
 
   const trayMat = new THREE.MeshPhysicalMaterial({
@@ -294,30 +315,35 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
 
   const art = releases.map((_, i) => {
     const label = texCanvas(1024, 1024),
-      spine = texCanvas(96, 1024)
+      spine = texCanvas(96, 1024),
+      cover = texCanvas(512, 450)
     const labelTex = makeTexture(label),
-      spineTex = makeTexture(spine)
+      spineTex = makeTexture(spine),
+      coverTex = makeTexture(cover)
     // Cylinder caps map UVs a quarter turn off: rotate so the pressing reads upright at rest.
     labelTex.center.set(0.5, 0.5)
     labelTex.rotation = Math.PI / 2
-    const paint = (img: HTMLImageElement | null) => {
+    const paint = (img: HTMLImageElement | null, site: HTMLImageElement | null) => {
       paintLabel(label.getContext("2d")!, i, img)
       paintSpine(spine.getContext("2d")!, i)
-      labelTex.needsUpdate = spineTex.needsUpdate = true
+      paintCover(cover.getContext("2d")!, i, site)
+      labelTex.needsUpdate = spineTex.needsUpdate = coverTex.needsUpdate = true
     }
-    paint(null)
+    paint(null, null)
     Promise.all([
       loadImage(releases[i].art),
+      releases[i].site ? loadImage(releases[i].site!) : Promise.resolve(null),
       document.fonts?.load('400 64px "Instrument Serif"').catch(() => null),
       document.fonts?.load('500 20px "Geist Mono"').catch(() => null),
-    ]).then(([img]) => {
+    ]).then(([img, site]) => {
       if (!disposed) {
-        paint(img)
+        paint(img, site)
         schedule()
       }
     })
     return {
       labelTex,
+      coverTex,
       spineTex,
       label: new THREE.MeshPhysicalMaterial({
         map: labelTex,
@@ -373,6 +399,24 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
       rail.renderOrder = 3
       lid.add(rail)
     }
+    let cover: THREE.Mesh | null = null
+    if (releases[project].site) {
+      cover = new THREE.Mesh(
+        coverGeo,
+        new THREE.MeshStandardMaterial({
+          map: art[project].coverTex,
+          roughness: 0.5,
+          metalness: 0,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        }),
+      )
+      cover.position.set(W / 2, 0, -0.016)
+      cover.rotation.y = Math.PI
+      cover.visible = false
+      lid.add(cover)
+    }
     body.add(lid)
 
     const hit = new THREE.Mesh(hitGeo, hitMat)
@@ -385,6 +429,7 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
       disc,
       discMesh,
       lid,
+      cover,
       hit,
       project,
       route: "settled",
@@ -520,6 +565,11 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
       c.hover += ((hovered === j && focused === null ? 1 : 0) - c.hover) * (1 - Math.exp(-dt * 9))
       const lidTarget = isFocus && clock - focusAt > 0.85 ? 1 : 0
       c.lid01 += (lidTarget - c.lid01) * (1 - Math.exp(-dt * (lidTarget ? 3.2 : 6)))
+      if (c.cover) {
+        const cm = c.cover.material as THREE.MeshStandardMaterial
+        cm.opacity = c.lid01
+        c.cover.visible = c.lid01 > 0.02
+      }
       layoutPose(j, layout, target)
       const t = clock - c.start - c.delay
       let visible = true
@@ -817,6 +867,7 @@ export function createDiscScene(canvas: HTMLCanvasElement, events: DiscSceneEven
         a.label.dispose()
         a.spine.dispose()
       })
+      cases.forEach((c) => (c.cover?.material as THREE.Material | undefined)?.dispose())
       underTex.dispose()
       envMap.dispose()
       pmrem.dispose()

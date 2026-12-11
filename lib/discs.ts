@@ -1,5 +1,6 @@
 export type Release = {
   art: string
+  site?: string
   title: string
   category: string
   summary: string
@@ -11,7 +12,8 @@ export type Release = {
 
 export const releases: Release[] = [
   {
-    art: "/educonnect.jpeg",
+    art: "/sleeves/1.svg",
+    site: "/educonnect.jpeg",
     title: "SVKM EduConnect",
     category: "Education infrastructure",
     summary:
@@ -29,7 +31,8 @@ export const releases: Release[] = [
     colors: ["#b5c5af", "#1e4637", "#d9e4b8"],
   },
   {
-    art: "/sleeves/stockpilot.png",
+    art: "/sleeves/3.svg",
+    site: "/sleeves/stockpilot.png",
     title: "IMS",
     category: "Inventory intelligence",
     summary:
@@ -40,7 +43,8 @@ export const releases: Release[] = [
     linkLabel: "Live demo",
   },
   {
-    art: "/sleeves/nexgate.png",
+    art: "/sleeves/4.svg",
+    site: "/sleeves/nexgate.png",
     title: "NexGate",
     category: "Community operations",
     summary:
@@ -50,7 +54,8 @@ export const releases: Release[] = [
     url: "https://github.com/Veer-Parikh/NexGate",
   },
   {
-    art: "/sleeves/educare.png",
+    art: "/sleeves/5.svg",
+    site: "/sleeves/educare.png",
     title: "EduCare",
     category: "Applied AI for learning",
     summary:
