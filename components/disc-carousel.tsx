@@ -101,7 +101,7 @@ export default function DiscCarousel() {
         <div className="section-meta">
           <span className="meta">
             <i className="pip" />
-            01 / SELECTED WORK
+            03 / SELECTED WORK
           </span>
           <span className="meta">VOL. 01–{pad(releases.length - 1)}</span>
         </div>

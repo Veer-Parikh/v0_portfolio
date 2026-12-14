@@ -14,7 +14,7 @@ export function Mark() {
 export default function IndexHeader() {
   const [active, setActive] = useState("top")
   useEffect(() => {
-    const ids = ["top", "projects", "trace", "contact"]
+    const ids = ["top", "map", "contact"]
     let raf = 0
     const update = () => {
       raf = 0
@@ -47,8 +47,8 @@ export default function IndexHeader() {
         <nav aria-label="Main navigation">
           {[
             ["top", "Index"],
-            ["projects", "Work"],
-            ["trace", "Journey"],
+            ["map", "Explore"],
+            ["contact", "Contact"],
           ].map(([id, label]) => (
             <a key={id} href={"#" + id} aria-current={active === id ? "location" : undefined}>
               {label}

@@ -33,12 +33,19 @@ export default function Toolkit() {
   }, [])
   useEffect(() => { current.current = active; scene.current?.refresh() }, [active])
 
+  function viewport() {
+    return track.current?.closest<HTMLElement>(".cluster-content")
+  }
+
   function limits() {
     const rail = track.current
     const panel = stage.current
     if (!rail || !panel) return null
     const top = parseFloat(getComputedStyle(panel).top) || 0
-    return { start: rail.getBoundingClientRect().top + window.scrollY - top, travel: rail.offsetHeight - panel.offsetHeight }
+    const container = viewport()
+    const scroll = container?.scrollTop ?? window.scrollY
+    const offset = rail.getBoundingClientRect().top - (container?.getBoundingClientRect().top ?? 0)
+    return { start: offset + scroll - top, scroll, travel: rail.offsetHeight - panel.offsetHeight }
   }
 
   useEffect(() => {
@@ -48,7 +55,7 @@ export default function Toolkit() {
       frame = 0
       const range = limits()
       if (!range || range.travel <= 0 || motion.matches) return
-      const progress = Math.min(1, Math.max(0, (window.scrollY - range.start) / range.travel))
+      const progress = Math.min(1, Math.max(0, (range.scroll - range.start) / range.travel))
       setActive(Math.min(stack.length - 1, Math.floor(progress * stack.length)))
     }
     function schedule() {
@@ -56,14 +63,15 @@ export default function Toolkit() {
     }
     const observer = new ResizeObserver(schedule)
     if (stage.current) observer.observe(stage.current)
-    window.addEventListener("scroll", schedule, { passive: true })
+    const root = viewport() ?? window
+    root.addEventListener("scroll", schedule, { passive: true })
     window.addEventListener("resize", schedule)
     motion.addEventListener("change", schedule)
     schedule()
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
-      window.removeEventListener("scroll", schedule)
+      root.removeEventListener("scroll", schedule)
       window.removeEventListener("resize", schedule)
       motion.removeEventListener("change", schedule)
     }
@@ -73,14 +81,15 @@ export default function Toolkit() {
     setActive(index)
     const range = limits()
     if (range && range.travel > 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      window.scrollTo({ top: range.start + range.travel * (index + 0.5) / stack.length, behavior: "instant" })
+      const root = viewport() ?? window
+      root.scrollTo({ top: range.start + range.travel * (index + 0.5) / stack.length, behavior: "instant" })
     }
   }
 
   return (
     <section className="toolkit inner" id="stack" aria-labelledby="toolkit-title">
       <div className="section-meta">
-        <span className="meta"><i className="pip" />03 / TOOLKIT</span>
+        <span className="meta"><i className="pip" />02 / TOOLKIT</span>
         <span className="meta">{stack.reduce((sum, g) => sum + g.items.length, 0)} TOOLS</span>
       </div>
       <h2 id="toolkit-title">Engineering toolkit<span>.</span></h2>

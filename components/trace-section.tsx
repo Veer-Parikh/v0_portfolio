@@ -238,7 +238,7 @@ export default function TraceSection() {
             <div className="section-meta">
               <span className="meta">
                 <i className="pip" />
-                02 / TRACE
+                01 / TRACE
               </span>
               <span className="meta">TRACE 7f3a·c0de·2026 · {SPANS.length} SPANS</span>
             </div>

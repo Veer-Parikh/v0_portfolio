@@ -13,13 +13,11 @@ import * as THREE from "three"
 
 export type Cluster = { title: string; items: string[]; color: string; accent?: boolean }
 export type NameSample = { x: number; y: number; accent: boolean }
-export type LabelSink = (
-  clusters: { x: number; y: number; z: number }[],
-  items: { x: number; y: number; z: number }[],
-) => void
+type Projection = { x: number; y: number; z: number }
+export type LabelSink = (clusters: Projection[], nodes: Projection[], zoom: number) => void
 
 const vertex = /* glsl */ `
-uniform float uTime, uIntro, uMorph, uPR, uCamZ, uLens, uLensR;
+uniform float uTime, uIntro, uMorph, uPR, uCamZ, uLens, uLensR, uZoom;
 uniform vec3 uMouse;
 uniform mat3 uRot;
 attribute vec3 aCloud, aStart, aNameColor, aCloudColor;
@@ -55,11 +53,13 @@ void main() {
   float depth = uCamZ / -mv.z;
   // Labelled nodes only swell to full size once they are in the cloud.
   float size = mix(min(aSize, 2.6), aSize, km);
-  gl_PointSize = min(size * (1.0 + f * 1.6 + (1.0 - ki) * 1.2) * uPR * depth, 14.0 * uPR);
+  gl_PointSize = min(size * (1.0 + f * 1.6 + (1.0 - ki) * 1.2) * uPR * depth, (14.0 + 18.0 * uZoom) * uPR);
 
   vColor = mix(aNameColor, aCloudColor, km);
   vColor = mix(vColor, vec3(0.55, 0.65, 1.0), clamp(f * 1.4, 0.0, 1.0));
+  // Soften particles as the camera passes through them.
   vKind = aKind * km;
+  vColor *= mix(1.0, 0.55, smoothstep(3.0, 18.0, depth) * uZoom);
   vAlpha = (0.3 + 0.7 * ki) * mix(1.0, clamp(depth * 0.9, 0.35, 1.0), km);
 }`
 
@@ -101,6 +101,7 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(35, 1, 1, 6000)
   const uniforms = {
+    uZoom: { value: 0 },
     uTime: { value: 0 },
     uIntro: { value: 0 },
     uMorph: { value: 0 },
@@ -124,6 +125,28 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
   points.frustumCulled = false
   scene.add(points)
 
+  // Share the point shader and attributes so every edge follows its two
+  // particles exactly, including the small, independent drift of each dot.
+  const edges = new THREE.BufferGeometry()
+  const wire = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: vertex,
+    fragmentShader: `
+      uniform float uMorph, uZoom;
+      varying vec3 vColor;
+      void main() {
+        float fade = smoothstep(.86, 1., uMorph) * (1. - smoothstep(.31, .68, uZoom));
+        gl_FragColor = vec4(mix(vColor, vec3(.53, .69, 1.), .55), .39 * fade);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  })
+  const links = new THREE.LineSegments(edges, wire)
+  links.frustumCulled = false
+  scene.add(links)
+
   let width = 1,
     height = 1,
     raf = 0,
@@ -134,8 +157,9 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
     morphTarget = 0,
     lens = 0,
     lensTarget = 0,
-    yaw = 0,
-    pitch = 0.18,
+    focus = -1,
+    zoom = 0,
+    destination = 0,
     dragYaw = 0,
     dragPitch = 0,
     tiltX = 0,
@@ -144,6 +168,9 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
   const tilt = new THREE.Vector2()
   let clusterCentres: THREE.Vector3[] = []
   let nodes: THREE.Vector3[] = []
+  let manual = false
+  let radius = 1
+  const target = new THREE.Vector3()
   let last = performance.now(),
     elapsed = 0
 
@@ -167,37 +194,52 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
     const R = portrait ? Math.min(width * 0.42, height * 0.3) : Math.min(width * 0.3, height * 0.44, 470)
     const lift = height * 0.06 // keep the cloud clear of the caption at the bottom
 
-    // Cluster centres on a tilted ring, so the cloud reads in depth as it turns.
-    clusterCentres = clusters.map((_, i) => {
-      const a = (i / clusters.length) * Math.PI * 2 + 0.4
-      return new THREE.Vector3(Math.cos(a) * R, Math.sin(a * 2) * R * (portrait ? 0.9 : 0.22) + (i % 2 ? 1 : -1) * R * (portrait ? 0.45 : 0.14) + lift, Math.sin(a) * R * 0.6)
-    })
+    // A single tilted, irregular ribbon. Depth offsets create parallax while orbiting.
+    const narrow = width < 740 || height > width
+    const layout = narrow
+      ? [[-.135,.223,.19], [.18,.096,-.25], [-.17,-.042,.31], [.09,-.172,-.1]]
+      : [[-.66,-.04,.23], [-.115,.36,-.32], [.035,-.295,.29], [.655,.15,-.1]]
+    const extent = Math.min(width * .36, height * .63, 600)
+    radius = narrow ? Math.min(width * .079, height * .057) : extent * .128
+    clusterCentres = layout.map(([x, y, z]) => new THREE.Vector3(
+      x * (narrow ? width : extent), y * (narrow ? height : extent * .76) + lift, z * R,
+    ))
+    nodes = []
     const weights = clusters.map((c) => c.items.length + 4)
     const wsum = weights.reduce((a, b) => a + b, 0)
 
     const cloud: { p: THREE.Vector3; color: THREE.Color; cluster: number }[] = []
-    nodes = []
+    const axis = new THREE.Vector3(0, 0, 1)
     const nodeIndex: number[] = []
     clusters.forEach((c, ci) => {
       const n = Math.round(((total * (1 - dustShare)) * weights[ci]) / wsum)
-      const sigma = R * 0.15
+      const sigma = radius
       const base = new THREE.Color(c.color)
       // Labelled nodes first: one per item, spread on a loose shell around the centre.
       c.items.forEach((_, k) => {
-        const u = (k + 0.5) / c.items.length
-        const phi = Math.acos(1 - 2 * u)
-        const th = k * 2.39996
-        const r = sigma * (1.3 + rand() * 0.5)
-        const p = clusterCentres[ci]
-          .clone()
-          .add(new THREE.Vector3(Math.sin(phi) * Math.cos(th) * r * 1.4, Math.cos(phi) * r, Math.sin(phi) * Math.sin(th) * r))
+        const angle = k * 2.39996 + ci * 1.4
+        const p = clusterCentres[ci].clone().add(new THREE.Vector3(
+          Math.cos(angle) * sigma * 1.8, Math.sin(angle) * sigma * 1.32, (rand() - .5) * sigma * 2,
+        ))
         nodes.push(p)
         nodeIndex.push(cloud.length)
         cloud.push({ p, color: base.clone().offsetHSL(0, 0, 0.12), cluster: ci })
       })
       for (let k = c.items.length; k < n; k++) {
-        const p = clusterCentres[ci].clone().add(new THREE.Vector3(gauss() * sigma * 1.3, gauss() * sigma, gauss() * sigma))
-        cloud.push({ p, color: base.clone().offsetHSL(0, 0, (rand() - 0.5) * 0.18), cluster: ci })
+        // Interleave soft outer halos and strands between neighbouring embeddings.
+        const bridge = rand() < .18
+        const p = clusterCentres[ci].clone()
+        const spread = bridge ? .68 : rand() < .23 ? 1.85 : .89
+        if (bridge) {
+          const next = ci === 0 ? 1 : ci === 3 ? 2 : rand() < .5 ? ci - 1 : ci + 1
+          p.lerp(clusterCentres[next], rand())
+        }
+        const offset = new THREE.Vector3(gauss() * 1.48, gauss() * .78, gauss() * 1.42)
+        offset.applyAxisAngle(axis, [.38, -.18, .17, .53][ci])
+        p.addScaledVector(offset, sigma * spread)
+        const color = base.clone().offsetHSL(0, 0, (rand() - .5) * .2)
+        if (bridge || spread > 1) color.multiplyScalar(.48)
+        cloud.push({ p, color, cluster: ci })
       }
     })
     const dust = new THREE.Color("#5d6684")
@@ -262,6 +304,7 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
     })
 
     // Free the previous build's GPU buffers; three.js re-uploads the new attributes on the next render.
+    edges.dispose()
     geometry.dispose()
     geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3))
     geometry.setAttribute("aCloud", new THREE.BufferAttribute(aCloud, 3))
@@ -271,6 +314,20 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
     geometry.setAttribute("aSeed", new THREE.BufferAttribute(aSeed, 1))
     geometry.setAttribute("aSize", new THREE.BufferAttribute(aSize, 1))
     geometry.setAttribute("aKind", new THREE.BufferAttribute(aKind, 1))
+    // Build a sparse nearest-neighbour graph once per layout, never per frame.
+    const samples = order.map((_, i) => i).filter(i =>
+      aKind[i] || (cloud[order[i]].cluster >= 0 && i % Math.ceil(total / 122) === 0))
+    const indices: number[] = []
+    const at = (i: number) => cloud[order[i]].p
+    for (const i of samples) {
+      const nearest = samples.filter(j => j !== i)
+        .sort((a, b) => at(i).distanceToSquared(at(a)) - at(i).distanceToSquared(at(b)))
+      for (const j of nearest.slice(0, 3)) {
+        if (i < j && at(i).distanceTo(at(j)) < radius * 2.25) indices.push(i, j)
+      }
+    }
+    for (const [name, attribute] of Object.entries(geometry.attributes)) edges.setAttribute(name, attribute)
+    edges.setIndex(indices)
     if (!raf) render()
   }
 
@@ -286,7 +343,8 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
 
   function render() {
     const now = performance.now()
-    const dt = Math.min((now - last) / 1000, 0.05)
+    const delta = (now - last) / 1000
+    const dt = Math.min(delta, 0.05)
     last = now
     elapsed += dt
     const t = elapsed
@@ -299,15 +357,41 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
     uniforms.uMouse.value.set(mouse.x, mouse.y, 0)
 
     // Cloud orientation: slow auto-turn + drag; the whole stage tilts gently with the cursor.
-    yaw += dt * 0.09
+    const yaw = Math.sin(t * 0.21) * 0.21
     tiltX += (tilt.y * 0.12 - tiltX) * (1 - Math.exp(-dt * 3))
     tiltY += (tilt.x * 0.18 - tiltY) * (1 - Math.exp(-dt * 3))
-    e.set(pitch + dragPitch + tiltX * 2, yaw + dragYaw + tiltY * 2, 0, "YXZ")
+    e.set(dragPitch + tiltX, yaw + dragYaw + tiltY, 0, "YXZ")
     uniforms.uRot.value.setFromMatrix4(m4.makeRotationFromEuler(e))
     points.rotation.set(-tiltX * (1 - morph) * 0.5, tiltY * (1 - morph) * 0.5, 0)
 
+    // Exponential distance makes each part of the flight cover a similar
+    // change in apparent scale. Start by framing the target, then cross its core.
+    const previous = zoom
+    // Wheel and pinch set an absolute depth. Damping only settles the last
+    // input, so a pause anywhere on the path holds that view indefinitely.
+    if (manual) {
+      zoom = THREE.MathUtils.damp(zoom, destination, 12, dt)
+      if (Math.abs(destination - zoom) < .0005) zoom = destination
+    } else {
+      const step = dt / (destination ? 2.55 : 1.65)
+      zoom = THREE.MathUtils.clamp(zoom + (destination ? step : -step), 0, 1)
+    }
+    uniforms.uZoom.value = zoom
+    if (clusterCentres[focus]) {
+      target.copy(clusterCentres[focus]).applyMatrix3(uniforms.uRot.value)
+      const home = uniforms.uCamZ.value
+      const gap = home - target.z
+      const k = .55 * zoom + .45 * THREE.MathUtils.smootherstep(zoom, 0, 1)
+      const remaining = Math.pow(radius * .65 / gap, k)
+      const pan = 1 - remaining * (1 - THREE.MathUtils.smootherstep(zoom, 0, .72))
+      camera.position.set(target.x * pan, target.y * pan, target.z + gap * remaining)
+    }
+    links.visible = morph > .86 && zoom < .68
+    links.rotation.copy(points.rotation)
     renderer.render(scene, camera)
-    if (morph > 0.02) onLabels(clusterCentres.map(project), nodes.map(project))
+    if (morph > .02 || zoom !== previous) {
+      onLabels(zoom < .32 ? clusterCentres.map(project) : [], zoom < .32 ? nodes.map(project) : [], zoom)
+    }
     raf = visible ? requestAnimationFrame(render) : 0
   }
 
@@ -318,6 +402,18 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
       started = true
       introStart = performance.now()
     },
+    focus(index: number) {
+      if (index >= 0) focus = index
+      manual = false
+      destination = index >= 0 ? 1 : 0
+    },
+    scrub(index: number, amount: number) {
+      if (index >= 0) focus = index
+      destination = THREE.MathUtils.clamp((manual ? destination : zoom) + amount, 0, 1)
+      manual = true
+      return destination
+    },
+    isZoomed() { return zoom > 0 },
     /** 0 = name, 1 = cloud. */
     setMorph(p: number) {
       morphTarget = p
@@ -329,8 +425,8 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
       lensTarget = inside ? 1 : 0
     },
     drag(dx: number, dy: number) {
-      dragYaw += dx * 0.006
-      dragPitch = Math.max(-0.6, Math.min(0.6, dragPitch + dy * 0.004))
+      dragYaw = THREE.MathUtils.clamp(dragYaw + dx * 0.003, -0.26, 0.26)
+      dragPitch = Math.max(-0.24, Math.min(0.24, dragPitch + dy * 0.004))
     },
     setVisible(v: boolean) {
       visible = v
@@ -342,6 +438,8 @@ export function createConstellation(canvas: HTMLCanvasElement, clusters: Cluster
     dispose() {
       cancelAnimationFrame(raf)
       raf = 0
+      edges.dispose()
+      wire.dispose()
       geometry.dispose()
       material.dispose()
       renderer.dispose()
