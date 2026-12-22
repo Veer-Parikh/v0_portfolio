@@ -8,7 +8,8 @@
     "build": "next build",
     "dev": "next dev",
     "lint": "eslint .",
-    "start": "next start"
+    "start": "next start",
+    "test": "node --no-warnings --import ./scripts/resolve.mjs --test tests/"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

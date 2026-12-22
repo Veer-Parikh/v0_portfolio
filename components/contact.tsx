@@ -1,71 +1,70 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { ArrowUp, ArrowUpRight, Check, Copy } from "lucide-react"
-import { profile } from "@/lib/data"
-import { ISTClock } from "./clock"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { contact } from "@/lib/content"
+import { getStage, setStage } from "@/lib/stage"
+import { at, CONTACT } from "@/lib/world/math"
 
-const channels = [
-  { label: "Email", value: profile.email, href: `mailto:${profile.email}` },
-  { label: "LinkedIn", value: "in/veer-parikh", href: profile.linkedin },
-  { label: "GitHub", value: "@Veer-Parikh", href: profile.github },
-  { label: "Phone", value: profile.phone, href: profile.phoneHref },
+const links = [
+  { label: "Résumé", href: contact.resume },
+  { label: "LinkedIn", href: contact.linkedin },
+  { label: "GitHub", href: contact.github },
+  { label: contact.phone, href: contact.phoneHref },
 ]
 
 export default function Contact() {
   const [copied, setCopied] = useState(false)
-  const timeout = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const [user, domain] = profile.email.split("@")
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
 
-  useEffect(() => () => clearTimeout(timeout.current), [])
-
-  const copyEmail = async () => {
+  const copy = async () => {
     try {
-      await navigator.clipboard.writeText(profile.email)
-      setCopied(true)
-      clearTimeout(timeout.current)
-      timeout.current = setTimeout(() => setCopied(false), 2200)
+      await navigator.clipboard.writeText(contact.email)
     } catch {
-      window.location.href = `mailto:${profile.email}`
+      location.href = `mailto:${contact.email}`
+      return
     }
+    setCopied(true)
+    setStage({ pulse: getStage().pulse + 1 })
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setCopied(false), 2400)
   }
 
   return (
-    <section id="contact" className="contact-sheet" aria-labelledby="contact-title">
-      <div className="inner">
-        <div className="section-meta"><span className="meta"><i className="pip" />05 / CONTACT</span></div>
-        <h2 id="contact-title">Let's build <em>something.</em></h2>
-        <p className="contact-intro">A role, a collaboration or a gnarly backend problem — my inbox is always open.</p>
-        <button className="contact-copy" type="button" onClick={copyEmail} aria-label={`Copy ${profile.email}`}>
-          <span className="contact-label" role="status">
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-            {copied ? "Copied to clipboard" : "Click to copy"}
-          </span>
-          <span className="contact-address">{user}<b>@</b><wbr />{domain}</span>
-        </button>
-
-        <div className="contact-channels">
-          {channels.map(channel => (
-            <a href={channel.href} key={channel.label} target={channel.href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
-              <span className="contact-label">{channel.label}<ArrowUpRight size={17} /></span>
-              <strong>{channel.value}</strong>
+    <section
+      className="contact"
+      data-scene="contact"
+      aria-labelledby="contact-title"
+      style={{ "--hold": CONTACT.hold } as CSSProperties}
+    >
+      <span className="anchor" id="contact" style={at(CONTACT.hold)} />
+      <div className="pin">
+        <div className="surface" data-surface="rings" aria-hidden="true" />
+        <div className="contact-text">
+          <h2 id="contact-title" className="display">
+            Contact
+          </h2>
+          <p>Hiring, or stuck on a backend problem? Write to me.</p>
+          <a className="email display" href={`mailto:${contact.email}`} aria-label={contact.email}>
+            {[...contact.email].map((ch, i) => (
+              <span key={i} aria-hidden="true" style={{ transitionDelay: `${i * 14}ms` }}>
+                {ch}
+              </span>
+            ))}
+          </a>
+          <button className="button" type="button" onClick={copy}>
+            <span role="status">{copied ? "Copied" : "Copy address"}</span>
+          </button>
+        </div>
+        <footer>
+          {links.map((l) => (
+            <a key={l.href} href={l.href} {...(l.href.startsWith("tel:") ? {} : { target: "_blank", rel: "noreferrer" })}>
+              {l.label}
             </a>
           ))}
-          <a className="contact-resume" href={profile.resume} download>
-            <span className="contact-label">Résumé<ArrowUpRight size={17} /></span>
-            <strong>Download PDF</strong>
-          </a>
-        </div>
+          <span>Mumbai, India</span>
+        </footer>
       </div>
-
-      <footer className="contact-end">
-        <div className="inner contact-colophon">
-          <span>© {new Date().getFullYear()} {profile.name}</span>
-          <span>Mumbai — <ISTClock /></span>
-          <a href="#top">Back to top <ArrowUp size={14} /></a>
-        </div>
-        <div aria-hidden="true" className="contact-signature">{profile.name}</div>
-      </footer>
     </section>
   )
 }

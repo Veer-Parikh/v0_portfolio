@@ -17,7 +17,7 @@ export const releases: Release[] = [
     title: "SVKM EduConnect",
     category: "Education infrastructure",
     summary:
-      "I led backend development for a school platform used by more than 10,000 students and teachers across SVKM schools.",
+      "I led backend development for a school platform used by more than 5,000 students and teachers across SVKM schools.",
     tools: ["Node.js", "Express", "MongoDB"],
     colors: ["#17274e", "#9cc9ff", "#e8f1ff"],
   },

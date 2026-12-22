@@ -1,0 +1,656 @@
+import * as THREE from "three"
+import { glide } from "../glide"
+import { projectBySlug, projects } from "../projects"
+import { CRAMPED, PORTRAIT } from "../screen"
+import { getStage, setStage, subscribe, type Stage } from "../stage"
+import { Collection, sameMode, type Mode } from "./collection"
+import { Ground, Shadows, type Flood } from "./ground"
+import { DISTANCE, TALL, View } from "./kit"
+import { Letters } from "./letters"
+import { light, lightUp } from "./light"
+import { clamp, damp, dwell, easeInOut, shorter, smooth } from "./math"
+import { Pace } from "./pace"
+import { Page, startScore, type Score } from "./page"
+import { Passes } from "./passes"
+import { URGENT } from "./press"
+import { Prints } from "./prints"
+import { SkillDisc } from "./record"
+import { Sweep } from "./sweep"
+
+/*
+ * The room behind the page. One renderer for the whole visit: it is told which page is open and
+ * reads the scroll position; everything else (what flies where, in what light) happens here.
+ */
+
+const GROUND = "#e6e9ed"
+const INK = "#17191e"
+const NIGHT = "#08090b"
+const PALE = "#f3f4f6"
+
+export type World = { route(path: string): void; dispose(): void }
+type Go = (href: string, patch?: Partial<Stage>) => void
+
+const placeOf = (path: string): Mode => {
+  const slug = path.match(/^\/work\/([^/]+)/)?.[1]
+  const index = slug ? projectBySlug(slug) : -1
+  return path === "/" ? { kind: "home" } : index >= 0 ? { kind: "project", index } : { kind: "missing" }
+}
+
+/** Give the browser a chance to paint and respond between pieces of heavy work. */
+const breathe = () => new Promise<void>((next) => setTimeout(next))
+
+export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () => boolean): Promise<World> {
+  const root = document.documentElement
+  const touch = matchMedia("(pointer: coarse)").matches
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: false,
+    powerPreference: "high-performance",
+    failIfMajorPerformanceCaveat: true,
+  })
+  // Every material here encodes its own colour.
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace
+
+  let started = false
+  let raf = 0
+  let last = 0
+  let quiet = 0
+
+  // ---------- Build the room -------------------------------------------------------------
+
+  const start = placeOf(location.pathname)
+  const prints = new Prints(renderer)
+  prints.start({ small: touch, first: start.kind === "project" ? start.index : null }, () => wake())
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera((2 * Math.atan(TALL / 2 / DISTANCE) * 180) / Math.PI, 1, 0.1, 90)
+  const view = new View()
+  const page = new Page()
+  lightUp()
+  const ground = new Ground()
+  const shadows = new Shadows()
+  const collection = new Collection(prints)
+  await breathe()
+  const letters = new Letters()
+  await breathe()
+  const passes = new Passes(prints)
+  const skill = new SkillDisc(prints)
+  scene.add(ground.mesh, shadows.mesh, letters.group, collection.group, passes.group, skill.mesh)
+
+  const pace = new Pace()
+  /** Pixels the screen has for each of the page's. It changes with zoom, and from screen to screen. */
+  let ratio = devicePixelRatio
+  const portrait = matchMedia(PORTRAIT)
+  const cramped = matchMedia(CRAMPED)
+  /** The window is tall enough for held screens. Otherwise the plain page shows and the room waits. */
+  let fits = true
+  function resize() {
+    const fit = !cramped.matches
+    if (fit !== fits) {
+      fits = fit
+      root.classList.toggle("fx", fit)
+      if (fit) page.collect()
+      else undress()
+      if (started) {
+        setStage({ live: fit })
+        if (fit) glide.start()
+        else glide.stop()
+      }
+    }
+    if (!fit) return root.classList.remove("flow")
+    settleAbout()
+    const w = Math.max(1, canvas.clientWidth)
+    const h = Math.max(1, canvas.clientHeight)
+    const probe = document.querySelector<HTMLElement>(".pin, .project")
+    view.resize(w, h, Math.min(h, probe?.offsetHeight && probe.classList.contains("pin") ? probe.offsetHeight : innerHeight), portrait.matches)
+    ratio = devicePixelRatio
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+    sharpen()
+    remeasure()
+  }
+  const drawn = new THREE.Vector2()
+  /** Draw as sharply as the screen can show and this computer can keep up with. */
+  function sharpen() {
+    const density = pace.density(ratio)
+    ground.resize(view, density)
+    // Setting the size empties the picture and makes a new one, so only when it has changed.
+    renderer.getSize(drawn)
+    if (drawn.x === view.w && drawn.y === view.h && renderer.getPixelRatio() === density) return
+    renderer.setDrawingBufferSize(view.w, view.h, density)
+  }
+  /** About holds still while all of its words fit on one screen, and scrolls normally otherwise. */
+  function settleAbout() {
+    const y = scrollY
+    const link = location.hash ? document.getElementById(location.hash.slice(1)) : null
+    const arrived = link && Math.abs(link.getBoundingClientRect().top - parseFloat(getComputedStyle(root).scrollPaddingTop)) < 4
+    const was = root.classList.contains("flow")
+    root.classList.remove("flow")
+    root.classList.toggle("flow", portrait.matches || (page.overflows() ?? was))
+    // Everything after About has moved. Stay where the link led, or where the reader was.
+    if (arrived) link.scrollIntoView()
+    else if (scrollY !== y) scrollTo(0, y)
+  }
+  function remeasure() {
+    page.measure(view)
+    glide.measure()
+    collection.fit(view, view.y(page.gap.top), view.y(page.gap.bottom), view.y(page.tour.top), view.y(page.tour.bottom))
+    passes.fit(view, page.tour.top, view.y(page.rack))
+    wake()
+  }
+
+  // ---------- State ----------------------------------------------------------------------
+
+  let mode: Mode = { kind: "home" }
+  /** The page that is open. The room can be ahead of it, on its way to the next. */
+  let place: Mode = mode
+  let score: Score = startScore()
+  let time = 0
+  let homeScroll = 0
+  let sway = 0
+  let lastY = scrollY
+  let pulses = getStage().pulse
+  let night = 0
+  /** How far a project's colour covers the home page's, and where it spreads from. */
+  const wipe = { x: 0, y: 0, v: 0, to: 0 }
+  const sweep = new Sweep(GROUND)
+  const lamp = new THREE.Vector2(-0.35, 0.35)
+  const aim = new THREE.Vector2(-0.35, 0.35)
+  let steered = -10
+  let tone = ""
+
+  const reach = (f: { x: number; y: number }) =>
+    Math.hypot(Math.max(f.x, view.w - f.x), Math.max(f.y, view.h - f.y)) + 30
+
+  /** Where the reader wants to be, which they may have asked for before that page is here. */
+  const destination = (): Mode => {
+    const { opening, returning } = getStage()
+    return opening !== null ? { kind: "project", index: opening } : returning ? { kind: "home" } : place
+  }
+
+  function enter(next: Mode, picked?: number) {
+    const was = mode
+    if (sameMode(was, next)) return
+    mode = next
+    collection.go(next, score, picked)
+    if (next.kind === "home") {
+      // The colour closes in on the case. If it was still spreading, it goes back where it came from.
+      if (wipe.v >= 1) {
+        const at = collection.subject.move.pose.p
+        Object.assign(wipe, { x: view.px(at.x, at.z), y: view.py(at.y, at.z) })
+      }
+      wipe.to = 0
+    } else {
+      const room = next.kind === "project" ? projects[next.index].room : GROUND
+      if (wipe.v <= 0) {
+        const c = collection.subject
+        const from = score.unbox >= 0.95 ? c.disc.position : c.move.pose.p
+        Object.assign(wipe, { x: clamp(view.px(from.x, from.z), 0, view.w), y: clamp(view.py(from.y, from.z), 0, view.h) })
+        sweep.set(room)
+      } else sweep.to(room, was.kind === "project" && next.kind === "project" ? shorter(was.index, next.index, projects.length) : 1)
+      wipe.to = 1
+    }
+    wake()
+  }
+
+  const mixed = new THREE.Color()
+  const second = new THREE.Color()
+  const third = new THREE.Color()
+  /** Colour of the home page's room for the current scroll position. */
+  function homeRoom(s: Score) {
+    const n = projects.length
+    let a = GROUND
+    let b = GROUND
+    let t = 0
+    const f: Flood = { x: view.w * 0.66, y: view.h * 0.5, r: 0 }
+    const follow = (i: number) => {
+      const p = collection.discOf(i).position
+      f.x = view.px(p.x, p.z)
+      f.y = view.py(p.y, p.z)
+    }
+    if (s.about.through >= 0.985) a = b = NIGHT
+    else if (s.exit > 0) {
+      a = projects[n - 1].room
+      t = smooth(0.12, 0.9, s.exit)
+      f.x = view.w * 1.15
+      f.y = view.h * 0.55
+    } else if (s.unbox < 1) {
+      b = projects[0].room
+      t = smooth(0.62, 1, s.unbox)
+      follow(0)
+    } else {
+      const i = Math.min(n - 2, Math.floor(s.station))
+      a = projects[i].room
+      b = projects[i + 1].room
+      t = smooth(0.3, 0.84, s.station - i)
+      follow(i + 1)
+    }
+    f.r = t <= 0 ? 0 : t >= 1 ? reach(f) * 1.2 : t ** 1.5 * reach(f)
+    ground.home(a, b, f)
+    mixed.set(a).lerp(second.set(b), t)
+    return { room: t > 0.5 ? b : a, dark: a === NIGHT }
+  }
+
+  /** The header, and the browser's own bars, take the colour of the room they are in. */
+  function dress(room: string) {
+    if (room === tone) return
+    tone = room
+    const p = projects.find((q) => q.room === room)
+    const fg = p ? p.ink : room === NIGHT ? PALE : INK
+    for (const el of document.querySelectorAll<HTMLElement>(".site-header, .stops")) {
+      el.style.setProperty("--fg", fg)
+      el.style.setProperty("--bg", room)
+    }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", room)
+    root.style.backgroundColor = room
+    root.style.scrollbarColor = `color-mix(in srgb, ${fg} 45%, ${room}) ${room}`
+  }
+  /** Give the page back as it was, readable without the room. */
+  function undress() {
+    page.release()
+    tone = ""
+    for (const el of document.querySelectorAll<HTMLElement>(".site-header, .stops")) {
+      el.style.removeProperty("--fg")
+      el.style.removeProperty("--bg")
+    }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GROUND)
+    root.style.backgroundColor = root.style.scrollbarColor = ""
+    delete root.dataset.scene
+  }
+
+  // ---------- Loop -----------------------------------------------------------------------
+
+  function frame(now: number) {
+    // Some frames are drawn directly, while another may already be queued: never run two loops.
+    cancelAnimationFrame(raf)
+    raf = 0
+    if (devicePixelRatio !== ratio) resize()
+    // The plain page took over after this frame was asked for. Leave it alone.
+    if (!fits) return
+    const ms = last ? now - last : 16.7
+    last = now
+    const dt = clamp(ms / 1000, 0, 0.05)
+    time += dt
+    if (time > 4 && pace.frame(ms, ratio)) sharpen()
+    glide.tick(dt)
+    if (prints.upload()) quiet = 0
+
+    const stage = getStage()
+    const y = scrollY
+    const speed = (y - lastY) / view.h / Math.max(dt, 0.004)
+    lastY = y
+    sway = damp(sway, clamp(speed, -6, 6), 10, dt)
+
+    enter(destination())
+    const home = mode.kind === "home"
+    const here = home && document.querySelector(".home") !== null
+    if (here) {
+      score = page.read(y, view)
+      if (stage.wanted) {
+        const { kind, index } = stage.wanted
+        glide.to(kind === "station" ? page.stationTop(index) : page.roleTop(index))
+        setStage({ wanted: null })
+      }
+      const station = score.unbox < 0.9 || score.exit > 0.3 ? null : Math.round(dwell(score.station))
+      setStage({ scene: score.scene, station, role: score.role })
+      if (root.dataset.scene !== score.scene) root.dataset.scene = score.scene
+      page.paint(score)
+    } else if (!home && stage.scene) {
+      setStage({ scene: null, station: null })
+      delete root.dataset.scene
+    }
+
+    // The lamp follows the pointer, or wanders by itself where there is none.
+    if (time - steered > 6 || touch) aim.set(Math.sin(time * 0.43) * 0.75, Math.sin(time * 0.61 + 1) * 0.5 + 0.2)
+    lamp.x = damp(lamp.x, aim.x, 5, dt)
+    lamp.y = damp(lamp.y, aim.y, 5, dt)
+    light.uLamp.value.set(lamp.x * view.half * 0.95, lamp.y * 2.7 + 0.5, 4.4)
+    const still = touch || time - steered > 6
+    camera.position.set(still ? 0 : lamp.x * 0.24, still ? 0 : lamp.y * 0.13, DISTANCE)
+    camera.lookAt(0, 0, 0)
+
+    collection.lift = home ? 0 : page.depth(y) / view.unit
+    if (stage.layout !== collection.layout) collection.arrange(stage.layout)
+    if (home && collection.mode.kind === "home" && !pointed) {
+      collection.hover = stage.hover === null ? null : hovered !== null && collection.cases[hovered].project === stage.hover ? hovered : (hovered = collection.nearest(stage.hover))
+      if (stage.hover === null) hovered = null
+    }
+
+    const past = home && score.exit >= 1
+    let busy = collection.update(dt, view, score, lamp, past)
+    letters.update(view, score, collection.stage, home && !past, dt)
+    const s = home ? score : null
+    if (passes.update(dt, { enter: s?.enter ?? 0, leave: s?.leave ?? 0, role: score.role }, lamp, sway)) busy = true
+    if (stage.pulse !== pulses) {
+      pulses = stage.pulse
+      skill.pulse()
+    }
+    if (skill.update(dt, view, { enter: 0, through: 0, contact: score.contact, spot: null, ...(s ? s.about : {}) , ...(s ? {} : { contact: 0 }) }, stage.track, lamp, sway)) busy = true
+
+    shadows.begin()
+    collection.shadows(shadows, score, view)
+    if (home && !past) letters.shadows(shadows, view, score)
+    passes.shadows(shadows, lamp)
+    shadows.end()
+
+    // Colour.
+    const at = homeRoom(score)
+    if (wipe.v !== wipe.to) {
+      wipe.v = clamp(wipe.v + (Math.sign(wipe.to - wipe.v) * dt) / 0.95)
+      busy = true
+    }
+    if (sweep.update(dt)) busy = true
+    const { under, over, side, spread } = sweep
+    const e = easeInOut(wipe.v)
+    ground.wipe({ x: wipe.x, y: wipe.y, r: wipe.v <= 0 ? 0 : wipe.v >= 1 ? 1e5 : e * reach(wipe) })
+    const swap = { x: side > 0 ? view.w * 1.1 : -view.w * 0.1, y: view.h * 0.5, r: 0 }
+    swap.r = spread >= 1 ? 1e5 : spread * reach(swap)
+    ground.page(under, over, swap)
+    second.set(under).lerp(third.set(over), spread)
+    light.uRoom.value.copy(mixed).lerp(second, e)
+    const dark = at.dark && wipe.v < 0.5
+    night = damp(night, dark ? 1 : 0, dark ? 7 : 9, dt)
+    light.uNight.value = night
+    dress(wipe.v > 0.5 ? (spread > 0.5 ? over : under) : at.room)
+    ground.spot((lamp.x * 0.5 + 0.5) * view.w, (0.5 - lamp.y * 0.5) * view.h, view.h * 0.62, time, smooth(0.6, 1, night) * smooth(0, 0.5, score.contact))
+
+    if (Math.abs(aim.x - lamp.x) + Math.abs(aim.y - lamp.y) > 0.004 || Math.abs(sway) > 0.01 || Math.abs(night - (dark ? 1 : 0)) > 0.004) busy = true
+    renderer.render(scene, camera)
+
+    // A still room needs no more frames until something happens.
+    quiet = busy ? 0 : quiet + 1
+    if (quiet < 20) schedule()
+    else last = 0
+  }
+  function schedule() {
+    if (!raf && started && fits) raf = requestAnimationFrame(frame)
+  }
+  function wake() {
+    quiet = 0
+    schedule()
+  }
+
+  // ---------- Pointer --------------------------------------------------------------------
+
+  const caster = new THREE.Raycaster()
+  const ndc = new THREE.Vector2()
+  const rayAt = (e: { clientX: number; clientY: number }) => {
+    ndc.set((e.clientX / view.w) * 2 - 1, 1 - (e.clientY / view.h) * 2)
+    caster.setFromCamera(ndc, camera)
+    return caster.ray
+  }
+  let hovered: number | null = null
+  /** The pointer itself, rather than a link, is choosing the lifted case. */
+  let pointed = false
+  type Hold = {
+    id: number
+    kind: string
+    x: number
+    y: number
+    lx: number
+    ly: number
+    t: number
+    moved: boolean
+    /** The shelf was spinning, and this press was only to stop it. */
+    caught: boolean
+    speed: number
+    el: HTMLElement
+    pass?: { i: number; u: number; v: number; depth: number }
+  }
+  let hold: Hold | null = null
+  const surfaceOf = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>("[data-surface]") : null)
+
+  /** What the pointer would act on, for the cursor and for clicks. */
+  function under(kind: string, e: PointerEvent) {
+    const ray = rayAt(e)
+    if (kind === "work") {
+      if (score.unbox < 0.03) return { type: "case" as const, j: collection.pick(ray) }
+      if (score.unbox >= 1 && score.exit === 0) {
+        const i = Math.round(score.station)
+        if (collection.hits(collection.discOf(i), ray)) return { type: "tour" as const, i }
+      }
+    }
+    if (kind === "passes") return { type: "pass" as const, hit: passes.pick(ray) }
+    if (kind === "case" && mode.kind === "project") return { type: "shown" as const, on: collection.pick(ray) !== null || collection.hits(collection.subject.disc, ray) }
+    return null
+  }
+  function point(j: number | null) {
+    pointed = j !== null
+    if (hovered === j) return
+    hovered = j
+    collection.hover = j
+    setStage({ hover: j === null ? null : collection.cases[j].project })
+  }
+
+  const onDown = (e: PointerEvent) => {
+    if (!e.isPrimary || e.button !== 0) return
+    const el = surfaceOf(e)
+    if (!el) return
+    const kind = el.dataset.surface!
+    el.setPointerCapture(e.pointerId)
+    const caught = collection.stop()
+    hold = { id: e.pointerId, kind, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: e.timeStamp, moved: false, caught, speed: 0, el }
+    const hit = under(kind, e)
+    if (hit?.type === "pass" && hit.hit) hold.pass = hit.hit
+    wake()
+  }
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerType !== "touch" || hold) {
+      aim.set((e.clientX / view.w) * 2 - 1, 1 - (e.clientY / view.h) * 2)
+      steered = time
+      wake()
+    }
+    if (hold && hold.id === e.pointerId) {
+      const h = hold
+      const dx = e.clientX - h.lx
+      const dy = e.clientY - h.ly
+      const seconds = Math.max(4, e.timeStamp - h.t) / 1000
+      if (!h.moved && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 6) {
+        h.moved = true
+        if (h.kind === "work" || h.kind === "case") collection.dragging = true
+        point(null)
+        h.el.style.cursor = "grabbing"
+      }
+      if (h.moved) {
+        if (h.kind === "work" && score.unbox < 0.03) {
+          const slots = collection.drag(dx, view)
+          h.speed = damp(h.speed, slots / seconds, 18, seconds)
+        } else if (h.kind === "case") {
+          const o = collection.orbit
+          o.yaw += dx * 0.0085
+          o.pitch = clamp(o.pitch + dy * 0.0065, -0.9, 0.9)
+          o.vy = clamp((dx * 0.0085) / seconds, -7, 7)
+          o.vp = clamp((dy * 0.0065) / seconds, -4, 4)
+        } else if (h.pass) passes.drag(h.pass.i, rayAt(e), h.pass.u, h.pass.v, h.pass.depth)
+      }
+      h.lx = e.clientX
+      h.ly = e.clientY
+      h.t = e.timeStamp
+      return
+    }
+    if (e.pointerType === "touch") return
+    const el = surfaceOf(e)
+    if (!el) {
+      if (pointed) point(null)
+      return
+    }
+    const hit = under(el.dataset.surface!, e)
+    if (hit?.type === "case") point(hit.j)
+    else if (pointed) point(null)
+    const hot =
+      (hit?.type === "case" && hit.j !== null) || hit?.type === "tour" || (hit?.type === "pass" && hit.hit) || (hit?.type === "shown" && hit.on)
+    el.style.cursor = hot ? "pointer" : el.dataset.surface === "work" && score.unbox < 0.03 ? "grab" : ""
+  }
+  const onUp = (e: PointerEvent) => {
+    if (!hold || hold.id !== e.pointerId) return
+    const h = hold
+    hold = null
+    collection.dragging = false
+    h.el.style.cursor = ""
+    const stale = e.timeStamp - h.t > 80
+    if (h.pass) passes.drop(h.pass.i)
+    if (stale) collection.stop()
+    if (e.type === "pointerup" && !h.moved && !h.caught) click(h, e)
+    else if (h.kind === "work" && h.moved && !stale) collection.fling(h.speed)
+    wake()
+  }
+  function click(h: Hold, e: PointerEvent) {
+    const hit = under(h.kind, e)
+    if (hit?.type === "case" && hit.j !== null) {
+      const index = collection.cases[hit.j].project
+      point(null)
+      enter({ kind: "project", index }, hit.j)
+      go(`/work/${projects[index].slug}`, { opening: index, hover: null })
+    } else if (hit?.type === "tour") go(`/work/${projects[hit.i].slug}`, { opening: hit.i })
+    else if (hit?.type === "pass" && hit.hit) {
+      if (hit.hit.i === score.role) passes.flip(hit.hit.i)
+      else glide.to(page.roleTop(hit.hit.i))
+    } else if (hit?.type === "shown" && hit.on) collection.takeOut()
+  }
+
+  const onKey = (e: KeyboardEvent) => {
+    wake()
+    if (mode.kind !== "project" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
+    const n = projects.length
+    const to = e.key === "ArrowRight" ? (mode.index + 1) % n : e.key === "ArrowLeft" ? (mode.index + n - 1) % n : null
+    if (to !== null) go(`/work/${projects[to].slug}`, { opening: to })
+    else if (e.key === "Escape") go("/", { returning: true })
+  }
+  /** Tabbing to something that is off stage scrolls it on. */
+  const onFocus = (e: FocusEvent) => {
+    const el = e.target
+    if (mode.kind !== "home" || !(el instanceof Element) || !el.matches(":focus-visible")) return
+    requestAnimationFrame(() => {
+      const top = page.revealing(el, page.read(scrollY, view))
+      if (top !== null) glide.to(top)
+    })
+  }
+  const onScroll = () => {
+    if (place.kind === "home" && destination().kind === "home") homeScroll = scrollY
+    wake()
+  }
+  const onLost = (e: Event) => {
+    e.preventDefault()
+    api.dispose()
+    root.classList.remove("fx", "flow")
+  }
+
+  // ---------- Life -----------------------------------------------------------------------
+
+  const listeners = new AbortController()
+  const { signal } = listeners
+  let current = ""
+  const api: World = {
+    route(path) {
+      if (signal.aborted || path === current) return
+      current = path
+      place = placeOf(path)
+      page.collect()
+      setStage({ hover: null })
+      hovered = null
+      pointed = false
+      if (place.kind === "home" && getStage().returning) scrollTo(0, homeScroll)
+      glide.settle()
+      lastY = scrollY
+      resize()
+      if (place.kind === "home") score = page.read(scrollY, view)
+      enter(destination())
+      tone = ""
+      wake()
+    },
+    dispose() {
+      started = false
+      cancelAnimationFrame(raf)
+      listeners.abort()
+      watcher.disconnect()
+      unsubscribe()
+      glide.stop()
+      undress()
+      setStage({ live: false })
+      prints.dispose()
+      scene.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return
+        o.geometry.dispose()
+        ;(o.material as THREE.Material).dispose()
+      })
+      light.uStudio.value?.dispose()
+      light.uSpectrum.value?.dispose()
+      renderer.dispose()
+    },
+  }
+
+  /** Wait for the graphics card to finish what it has been given. */
+  async function caughtUp() {
+    const gl = renderer.getContext() as WebGL2RenderingContext
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    if (!fence) return
+    gl.flush()
+    for (let i = 0; i < 50; i++) {
+      await new Promise((next) => setTimeout(next, 8))
+      if (gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED) break
+    }
+    gl.deleteSync(fence)
+  }
+
+  const unsubscribe = subscribe(wake)
+  const outgrown = () => cramped.matches === fits || canvas.clientWidth !== view.w || canvas.clientHeight !== view.h
+  const watcher = new ResizeObserver(() => {
+    if (!outgrown()) return
+    resize()
+    // That emptied the picture, and the browser is about to show it.
+    if (started) frame(performance.now())
+  })
+
+  api.route(location.pathname)
+  // Shaders are prepared while the first pictures are being painted.
+  await Promise.all([renderer.compileAsync(scene, camera), prints.first(start.kind === "home" ? URGENT.home : URGENT.project)])
+  while (prints.upload()) await breathe()
+  // Draw every object once, tiny and unseen, so nothing has to be prepared mid-animation.
+  const hidden: THREE.Object3D[] = []
+  scene.traverse((o) => {
+    if (!o.visible) hidden.push(o)
+    o.visible = true
+  })
+  renderer.setSize(8, 8, false)
+  renderer.render(scene, camera)
+  for (const o of hidden) o.visible = false
+  await caughtUp()
+  if (gone()) {
+    api.dispose()
+    throw new Error("The page went away while the room was loading")
+  }
+
+  document.addEventListener("pointerdown", onDown, { signal })
+  document.addEventListener("pointermove", onMove, { signal, passive: true })
+  document.addEventListener("pointerup", onUp, { signal })
+  document.addEventListener("pointercancel", onUp, { signal })
+  document.addEventListener("keydown", onKey, { signal })
+  document.addEventListener("focusin", onFocus, { signal })
+  addEventListener("scroll", onScroll, { signal, passive: true })
+  addEventListener("resize", () => outgrown() && resize(), { signal })
+  document.addEventListener("visibilitychange", () => (last = 0), { signal })
+  canvas.addEventListener("webglcontextlost", onLost, { signal })
+
+  // Someone may have moved on to another page while all this was being prepared.
+  api.route(location.pathname)
+  wipe.v = wipe.to = mode.kind === "home" ? 0 : 1
+  resize()
+  watcher.observe(canvas)
+  if (fits) {
+    // The opening frame is drawn and waited for before anything moves, so the arrival starts smoothly.
+    if (mode.kind === "home" && score.unbox <= 0) collection.arrive()
+    setStage({ live: true })
+    frame(performance.now())
+    canvas.style.visibility = "visible"
+    await caughtUp()
+    if (signal.aborted) return api
+  }
+  canvas.style.visibility = "visible"
+  last = 0
+  started = true
+  // Turned on its side meanwhile: `resize` starts things once there is height again.
+  setStage({ live: fits })
+  if (fits) glide.start()
+  wake()
+  return api
+}

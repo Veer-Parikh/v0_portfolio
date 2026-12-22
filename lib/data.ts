@@ -18,7 +18,7 @@ export const heroStatement =
   "Backend-first engineer, now building with *AI* at MCX. I design APIs, microservices and data systems that hold up when real users show up."
 
 export const aboutText =
-  "I'm Veer — a *backend-first* engineer from Mumbai. For the last few years I've built APIs, microservices and data pipelines that real people depend on: a school platform serving 10,000+ students and teachers, an AI inventory system that took runner-up at Hackniche, and real-time streaming backends. Today I'm a Graduate Engineer Trainee in *AI* at MCX — bringing that same systems mindset to applied AI."
+  "I'm Veer — a *backend-first* engineer from Mumbai. For the last few years I've built APIs, microservices and data pipelines that real people depend on: a school platform serving 5,000+ students and teachers, an AI inventory system that took runner-up at Hackniche, and real-time streaming backends. Today I'm a Graduate Engineer Trainee in *AI* at MCX — bringing that same systems mindset to applied AI."
 
 export const facts = [
   { label: "Currently", value: "GET — AI, MCX" },
@@ -152,7 +152,7 @@ export const community = [
   {
     title: "Backend Lead",
     org: "SVKM Schools Project",
-    period: "10,000+ users",
+    period: "5,000+ users",
     description: "Mentored and managed backend development for a live school management system used across SVKM schools.",
     image: "/deployment.jpg",
   },
@@ -197,7 +197,7 @@ export const tickerStats = [
   { label: "Now", value: "GET · AI @ MCX" },
   { label: "B.Tech CS", value: "DJSCE '26" },
   { label: "CGPA", value: "9.08" },
-  { label: "Users served", value: "10,000+" },
+  { label: "Users served", value: "5,000+" },
   { label: "Juniors mentored", value: "08" },
   { label: "Hackniche 3.0", value: "Runner-up" },
   { label: "OCI Developer", value: "Professional" },

@@ -1,144 +1,100 @@
 import type React from "react"
 import type { Metadata, Viewport } from "next"
 import { Analytics } from "@vercel/analytics/next"
-import { profile } from "@/lib/data"
+import SiteHeader from "@/components/site-header"
+import World from "@/components/world"
+import { contact, site } from "@/lib/content"
+import { sans, serif } from "@/lib/fonts"
+import { CRAMPED, PORTRAIT, SHORT } from "@/lib/screen"
 import "./globals.css"
-import "@/components/disc-carousel.css"
-import "@/components/proof-and-hero.css"
-import "@/components/specimen-loader.css"
-import "@/components/hero-constellation.css"
-import "@/components/trace-section.css"
-import "@/components/toolkit.css"
-import "@/components/chest.css"
-import "@/components/leadership.css"
+import "@/components/site-header.css"
+import "@/components/work.css"
+import "@/components/experience.css"
+import "@/components/about.css"
 import "@/components/contact.css"
+import "@/components/project.css"
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://veerparikh.dev"),
-  title: {
-    default: "Veer Parikh — Backend & AI Engineer",
-    template: "%s | Veer Parikh",
-  },
-  description:
-    "Veer Parikh is a backend-first engineer and Graduate Engineer Trainee in AI at MCX, Mumbai — building APIs, microservices, data systems and applied AI.",
-  keywords: [
-    "Veer Parikh",
-    "Veer Parikh Mumbai",
-    "backend engineer",
-    "AI engineer",
-    "software engineer",
-    "Node.js developer",
-    "MCX AI",
-  ],
-  authors: [{ name: profile.name, url: "https://veerparikh.dev" }],
-  creator: profile.name,
-  publisher: profile.name,
-  alternates: {
-    canonical: "https://veerparikh.dev",
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-      "max-video-preview": -1,
-    },
-  },
+  metadataBase: new URL(site.url),
+  title: { default: site.title, template: "%s | Veer Parikh" },
+  description: site.description,
+  authors: [{ name: site.name, url: site.url }],
+  creator: site.name,
+  alternates: { canonical: "/" },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large" } },
   openGraph: {
-    title: "Veer Parikh — Backend & AI Engineer",
-    description: "Graduate Engineer Trainee in AI at MCX. Backend-first: Node.js, microservices, data systems.",
+    title: site.title,
+    description: site.description,
     type: "website",
-    url: "https://veerparikh.dev",
-    siteName: "Veer Parikh",
+    url: "/",
+    siteName: site.name,
     locale: "en_IN",
-    images: [
-      {
-        url: "/professional-headshot.png",
-        width: 701,
-        height: 553,
-        alt: "Veer Parikh — Backend and AI Engineer",
-      },
-    ],
+    images: [{ url: "/previews/home.jpg", width: 1200, height: 630, alt: "A shelf of printed discs in open cases" }],
   },
-  twitter: {
-    card: "summary_large_image",
-    title: "Veer Parikh — Backend & AI Engineer",
-    description: "Portfolio of Veer Parikh, a backend-first engineer building with AI at MCX.",
-    images: ["/professional-headshot.png"],
-  },
+  twitter: { card: "summary_large_image" },
   icons: {
+    // With their sizes, a browser takes the one it needs rather than loading both to compare them.
     icon: [
-      { url: "/favicon.svg", type: "image/svg+xml" },
-      { url: "/icon.png", type: "image/png" },
+      { url: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
+      { url: "/icon.png", type: "image/png", sizes: "500x500" },
     ],
     apple: "/icon.png",
   },
 }
 
+// The colour scheme is set in globals.css. As a tag, it would restyle every element on each change of page.
 export const viewport: Viewport = {
-  themeColor: "#101114",
-  colorScheme: "dark",
+  themeColor: "#e6e9ed",
 }
 
-const personSchema = {
-  "@context": "https://schema.org",
+const person = {
   "@type": "Person",
-  name: profile.name,
-  url: "https://veerparikh.dev",
-  image: "https://veerparikh.dev/professional-headshot.png",
-  jobTitle: "Graduate Engineer Trainee — AI",
+  name: site.name,
+  url: site.url,
+  jobTitle: "Graduate Engineer Trainee, AI",
   worksFor: {
     "@type": "Organization",
     name: "Multi Commodity Exchange of India Ltd.",
     alternateName: "MCX",
     url: "https://www.mcxindia.com/",
   },
-  address: {
-    "@type": "PostalAddress",
-    addressLocality: "Mumbai",
-    addressCountry: "IN",
-  },
-  email: `mailto:${profile.email}`,
-  sameAs: [profile.github, profile.linkedin],
-  knowsAbout: ["Backend Engineering", "Artificial Intelligence", "Node.js", "Microservices", "Data Systems"],
+  alumniOf: { "@type": "CollegeOrUniversity", name: "D.J. Sanghvi College of Engineering" },
+  address: { "@type": "PostalAddress", addressLocality: "Mumbai", addressCountry: "IN" },
+  email: `mailto:${contact.email}`,
+  sameAs: [contact.github, contact.linkedin],
+  knowsAbout: ["Backend engineering", "Artificial intelligence", "Node.js", "Microservices", "Data systems"],
 }
-
-const websiteSchema = {
+const jsonLd = {
   "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: "Veer Parikh",
-  url: "https://veerparikh.dev",
-  description: metadata.description,
-  author: {
-    "@type": "Person",
-    name: profile.name,
-  },
+  "@graph": [
+    person,
+    { "@type": "WebSite", name: site.name, url: site.url, description: site.description, author: person },
+  ],
 }
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+/*
+ * Runs before first paint. The 3D layout is only used when it can work, and is taken
+ * away again if the room has not started in time, leaving the plain readable page.
+ */
+const chooseLayout = `(function(d){try{var c=navigator.connection;if(!window.WebGL2RenderingContext||c&&c.saveData||matchMedia("(prefers-reduced-motion: reduce)").matches)return;if(matchMedia("${CRAMPED}").matches){window.__short=true;return}d.classList.add("fx");if(innerHeight<${SHORT}||matchMedia("${PORTRAIT}").matches)d.classList.add("flow");window.__fx=setTimeout(function(){window.__fx=0;d.classList.remove("fx","flow")},15000)}catch(e){}})(document.documentElement)`
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={`${sans.variable} ${serif.variable}`} suppressHydrationWarning>
       <head>
-        {/* Before first paint: skip the reel on repeat visits, or hold the hero animation behind it. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "try{var h=document.documentElement;if(sessionStorage.getItem('vp-intro')&&!/[?&]intro\\b/.test(location.search))h.classList.add('intro-seen');else if(!matchMedia('(prefers-reduced-motion: reduce)').matches)h.classList.add('intro-running')}catch(e){}",
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: chooseLayout }} />
       </head>
       <body>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(personSchema) }} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }} />
+        <a className="skip" href="#main">
+          Skip to content
+        </a>
+        <World />
+        <SiteHeader />
         {children}
-
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+        />
         <Analytics />
       </body>
     </html>

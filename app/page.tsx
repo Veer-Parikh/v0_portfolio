@@ -1,20 +1,15 @@
-import IndexHeader from "@/components/index-header"
-import SpecimenLoader from "@/components/specimen-loader"
-import Hero from "@/components/hero-constellation"
+import About from "@/components/about"
 import Contact from "@/components/contact"
+import Experience from "@/components/experience"
+import Work from "@/components/work"
 
 export default function Home() {
   return (
-    <>
-      <a className="skip" href="#main">
-        Skip to content
-      </a>
-      <SpecimenLoader />
-      <IndexHeader />
-      <main id="main">
-        <Hero />
-        <Contact />
-      </main>
-    </>
+    <main id="main" className="home">
+      <Work />
+      <Experience />
+      <About />
+      <Contact />
+    </main>
   )
 }

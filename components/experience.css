@@ -1,0 +1,152 @@
+.experience-text {
+  padding: clamp(48px, 7vw, 100px) var(--edge) 0;
+}
+.roles {
+  max-width: 1000px;
+  margin-top: clamp(20px, 2.6vw, 38px);
+}
+.roles li {
+  position: relative;
+  border-top: 1px solid var(--line);
+}
+.roles li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.role {
+  display: grid;
+  grid-template-columns: 8.4em 1fr;
+  gap: 0 18px;
+  width: 100%;
+  padding-block: 13px;
+}
+.when {
+  color: var(--quiet);
+}
+.what b {
+  font-weight: 600;
+  margin-right: 0.35em;
+}
+.note p {
+  max-width: 56ch;
+  padding: 0 0 16px calc(8.4em + 18px);
+  color: var(--quiet);
+}
+.pass-stills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 18px;
+  padding: clamp(32px, 4vw, 56px) var(--edge) clamp(56px, 8vw, 110px);
+}
+
+.fx .pass-stills {
+  display: none;
+}
+.fx .roles li::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--strap);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.7s var(--ease);
+}
+.fx .roles li[data-on]::before {
+  transform: none;
+}
+.fx .role {
+  transition: opacity 0.4s;
+}
+.fx .note {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.5s var(--ease),
+    opacity 0.35s;
+}
+.fx .note p {
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.fx .roles li[data-on] .note {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.fx .note p::after {
+  content: "";
+  display: block;
+  height: 14px;
+}
+
+.fx .experience-text {
+  position: absolute;
+  top: calc(var(--head) + 3svh);
+  left: var(--edge);
+  width: min(43vw, 980px);
+  padding: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.fx .roles {
+  margin-top: 2.6svh;
+}
+.fx .role {
+  /* Closes up quickly in short windows, so all six roles stay on screen. */
+  padding-block: clamp(4px, min(1.45svh, 3.2svh - 11.4px), 14px);
+}
+
+@media (max-width: 980px), (max-aspect-ratio: 17/20) {
+  .role {
+    grid-template-columns: 1fr;
+  }
+  .when {
+    font-size: 14.5px;
+  }
+  .note p {
+    padding-left: 0;
+  }
+  /* One role at a time, under its pass. The rest stay in the page for screen readers. */
+  .fx .experience-text {
+    inset: auto var(--edge) max(3svh, 18px);
+    width: auto;
+    pointer-events: none;
+  }
+  .fx .experience-text h2 {
+    font-size: 30px;
+  }
+  .fx .roles {
+    margin-top: 12px;
+  }
+  .fx .note p {
+    min-height: 6.2em;
+  }
+  .fx .roles li {
+    border: 0;
+  }
+  .fx .roles li:not([data-on]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fx .roles li[data-on]::before {
+    animation: draw 0.7s var(--ease);
+  }
+  .fx .what {
+    font-size: 20px;
+    line-height: 1.3;
+  }
+  .fx .what b {
+    display: block;
+  }
+}
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}

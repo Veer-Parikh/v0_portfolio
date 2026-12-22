@@ -1,0 +1,226 @@
+/* Plain layout: the headline, then every project with a picture. */
+.hero {
+  padding: clamp(28px, 6vw, 72px) var(--edge) clamp(40px, 6vw, 80px);
+}
+.hero h1 {
+  max-width: 11.6em;
+}
+.hero-side p {
+  max-width: 46ch;
+  margin-top: 20px;
+  color: var(--quiet);
+}
+.arrangements,
+.names,
+.stops {
+  display: none;
+}
+.tour {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: clamp(36px, 5vw, 72px) clamp(24px, 4vw, 56px);
+  padding: 0 var(--edge) clamp(64px, 9vw, 130px);
+}
+.tour li {
+  display: grid;
+  gap: 22px;
+}
+.tour img {
+  order: -1;
+  width: 100%;
+  border-radius: 14px;
+  background: var(--room);
+}
+.tour h3 {
+  font-size: 44px;
+}
+.tour article p {
+  max-width: 52ch;
+  margin: 12px 0 18px;
+}
+
+/* With the room running, the section is one held screen. */
+.fx .hero {
+  position: absolute;
+  inset: calc(var(--head) + 2.4svh) var(--edge) auto;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 23em);
+  align-items: end;
+  gap: 5vw;
+  padding: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.fx .hero-side p {
+  margin: 0;
+}
+.fx .arrangements {
+  display: flex;
+  gap: 4px;
+  width: max-content;
+  margin: 14px 0 0;
+  pointer-events: auto;
+}
+.arrangements button {
+  position: relative;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: max(15px, 0.88 * var(--text));
+  color: var(--quiet);
+  transition:
+    color 0.3s,
+    background-color 0.3s;
+}
+.arrangements button:hover {
+  color: var(--fg);
+}
+.arrangements button[aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--bg);
+}
+.fx .names {
+  position: absolute;
+  inset: auto var(--edge) max(3.2svh, 18px);
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  will-change: transform, opacity;
+}
+.names a {
+  position: relative;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.names a::before {
+  content: "";
+  position: absolute;
+  top: -15.5px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--disc);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.5s var(--ease);
+}
+.names a[data-on]::before {
+  transform: none;
+}
+.names b {
+  display: block;
+  font: 400 clamp(20px, 2.05vw, 34px)/1.1 var(--serif);
+  letter-spacing: -0.01em;
+}
+.names span {
+  font-size: max(14.5px, 0.85 * var(--text));
+  color: var(--quiet);
+}
+
+.fx .tour {
+  display: contents;
+}
+.fx .tour li {
+  --fg: var(--room-ink);
+  --bg: var(--room);
+  position: absolute;
+  left: var(--edge);
+  /* Every caption starts at the same height, unless it needs more room and grows upwards. */
+  bottom: 3.5svh;
+  min-height: 26svh;
+  width: min(34vw, 500px);
+  color: var(--fg);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.fx .tour img {
+  display: none;
+}
+.fx .tour h3 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.fx .tour article p {
+  margin: 0 0 16px;
+  font-size: clamp(16px, min(1.32vw, 2.7svh), 22px);
+  line-height: 1.45;
+}
+.fx .stops {
+  position: absolute;
+  right: calc(var(--edge) - 12px);
+  top: 50%;
+  display: grid;
+  opacity: 0;
+  translate: 0 -50%;
+}
+.stops button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+}
+.stops i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--fg);
+  mask: radial-gradient(circle, transparent 1.6px, #000 2.2px);
+  opacity: 0.5;
+  transition:
+    transform 0.45s var(--ease),
+    opacity 0.3s,
+    background-color 0.35s;
+}
+.stops button:hover i,
+.stops button[aria-current] i {
+  opacity: 1;
+  transform: scale(1.75);
+}
+
+@media (max-width: 980px), (max-aspect-ratio: 17/20) {
+  .fx .hero {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .hero h1 {
+    font-size: clamp(34px, min(10.6vw, 6.2svh), 60px);
+  }
+  .fx .names {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px 18px;
+  }
+  .names a::before {
+    top: auto;
+    bottom: -1px;
+  }
+  .names b {
+    font-size: 22px;
+  }
+  .names span {
+    display: none;
+  }
+  .fx .tour li {
+    right: var(--edge);
+    bottom: max(4svh, 22px);
+    min-height: 0;
+    width: auto;
+  }
+  .fx .stops {
+    display: none;
+  }
+}
+@media (max-width: 980px) and (max-height: 700px) {
+  .fx .hero-side p {
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .names b {
+    font-size: 19px;
+  }
+}

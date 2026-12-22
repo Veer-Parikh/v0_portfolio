@@ -1,0 +1,158 @@
+.project {
+  --fg: var(--room-ink, var(--ink));
+  --bg: var(--room, var(--ground));
+  --quiet: var(--fg);
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 24px 5vw;
+  align-items: center;
+  min-height: calc(100svh - var(--head));
+  padding: 24px var(--edge) 30px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.project a:not(.button) {
+  text-decoration: none;
+}
+.project-back {
+  grid-column: 1 / -1;
+  width: fit-content;
+  font-weight: 550;
+}
+.project-back,
+.project-nav a {
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1.5px no-repeat;
+  transition: background-size 0.45s var(--ease);
+}
+.project-back:hover,
+.project-nav a:hover {
+  background-size: 100% 1.5px;
+}
+.project h1.serif {
+  font-size: clamp(52px, min(7vw, 15svh), 150px);
+  margin-left: -0.03em;
+}
+.project-summary {
+  margin-top: clamp(12px, 2.4svh, 26px);
+  font-size: clamp(17px, min(1.4vw, 2.9svh), 24px);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.project-does {
+  margin-top: clamp(10px, 2.1svh, 24px);
+}
+.project-does li {
+  position: relative;
+  padding: 3px 0 3px 22px;
+}
+.project-does li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.72em;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+  mask: radial-gradient(circle, transparent 1.4px, #000 2px);
+}
+.project-tools {
+  margin: clamp(10px, 2.1svh, 24px) 0;
+}
+.project-tools b {
+  font-weight: 600;
+  margin-right: 0.6em;
+}
+.project-nav {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+}
+.project-nav a {
+  padding-block: 4px;
+}
+.project-nav b {
+  font: 400 30px/1 var(--serif);
+  margin-left: 0.25em;
+}
+.project.missing {
+  grid-template-columns: 1fr;
+}
+
+.fx .project {
+  position: relative;
+  grid-template: auto 1fr auto / minmax(0, 1fr);
+  gap: 0;
+  min-height: 100svh;
+  padding: calc(var(--head) + 8px) var(--edge) max(3.2svh, 18px);
+  background: none;
+}
+.fx .project-still {
+  display: none;
+}
+.fx .project-back,
+.fx .project-text,
+.fx .project-nav {
+  position: relative;
+}
+.fx .project-text {
+  grid-row: 2;
+  justify-self: end;
+  width: min(29vw, 620px);
+}
+.fx .project-nav {
+  pointer-events: none;
+}
+.fx .project-nav a {
+  pointer-events: auto;
+}
+.missing .button {
+  margin-top: 1.3em;
+}
+.fx .project > * {
+  animation: arrive 0.7s 0.18s var(--ease) backwards;
+}
+.fx .project > .surface {
+  animation: none;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    /* No further than the margin, or a narrow page is wider than its window until this ends. */
+    translate: min(28px, var(--edge)) 0;
+  }
+}
+
+@media (max-width: 980px), (max-aspect-ratio: 17/20) {
+  .project {
+    grid-template-columns: 1fr;
+  }
+  .fx .project {
+    padding-bottom: 28px;
+  }
+  .fx .project > .surface {
+    inset: 0 0 auto;
+    height: 56svh;
+  }
+  .fx .project-text {
+    justify-self: stretch;
+    align-self: start;
+    width: auto;
+    margin-top: calc(57svh - var(--head) - 8px - 1.55em);
+  }
+  .fx .missing .project-text {
+    margin-top: calc(57svh - var(--head) - 8px);
+  }
+  .fx .project-nav {
+    margin-top: 40px;
+  }
+  .project-nav b {
+    display: block;
+    font-size: 26px;
+    margin: 4px 0 0;
+  }
+  .project-nav a:last-child {
+    text-align: right;
+  }
+}
