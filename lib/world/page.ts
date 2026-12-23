@@ -1,6 +1,7 @@
 import { projects } from "../projects"
 import { ABOUT, clamp, CONTACT, EXPERIENCE, roleAt, smooth, timeline } from "./math"
 import type { View } from "./kit"
+import type { Box } from "./nameplate"
 
 /*
  * Reads the page's scroll position into a score the room plays from, and moves the page's own
@@ -68,6 +69,7 @@ export class Page {
   /** Where the About text starts and ends, for when it scrolls past the header. */
   private text = { top: 0, bottom: 0 }
   private solid = false
+  private past = false
   private flow = false
   private els: {
     hero: Text
@@ -79,11 +81,14 @@ export class Page {
     contact: Text
     footer: Text
   } | null = null
-  /** Gap left for the shelf, in CSS pixels from the top of the screen. */
+  /** Gap left for the shelf, in CSS pixels from the top of the screen. The name's feet, or the words under it. */
   readonly gap = { top: 0, bottom: 1 }
   /** Gap left for the tour between the header and the tallest caption. */
   readonly tour = { top: 0, bottom: 1 }
-
+  /** Where the words of Veer's name are drawn when the page is at the top. */
+  name: Box[] = []
+  /** Size of the window all of these were measured in. */
+  private seen = { w: 0, h: 0 }
   /** Top of the text under the passes on phones, in CSS pixels. */
   rack = 1
   private project = false
@@ -116,6 +121,7 @@ export class Page {
     this.header.clear()
     this.header = new Text(this.header.el)
     this.behind(false)
+    this.gone(false)
     if (!this.els) return
     const { captions, ...rest } = this.els
     for (const t of [...captions, ...Object.values(rest)]) t.clear()
@@ -127,6 +133,11 @@ export class Page {
     return text && text.offsetTop + text.offsetHeight > innerHeight - 14
   }
 
+  /** Whether it is known where things stand on the home page, in a window of this size. */
+  knows({ w, h }: View) {
+    return this.seen.w === w && this.seen.h === h
+  }
+
   /** How far a project's page has been scrolled. Its case goes with it. */
   depth(y: number) {
     return this.project ? y : 0
@@ -136,17 +147,29 @@ export class Page {
   private behind(text: boolean) {
     if (text !== this.solid) this.header.el.toggleAttribute("data-solid", (this.solid = text))
   }
+  /** Tell the header when the big name has left, so that it can say it instead. */
+  private gone(name: boolean) {
+    if (name !== this.past) this.header.el.toggleAttribute("data-past", (this.past = name))
+  }
 
   measure(view: View) {
     this.vh = view.stage
     this.flow = document.documentElement.classList.contains("flow")
     if (!this.els) return
+    this.seen = { w: view.w, h: view.h }
     for (const id of Object.keys(this.top) as Scene[]) {
       const el = document.querySelector(`section[data-scene="${id}"]`)!
       this.top[id] = el.getBoundingClientRect().top + scrollY
     }
     const { hero, names } = this.els
     this.gap.top = hero.el.offsetTop + hero.el.offsetHeight
+    // To a fraction of a pixel, and without the shift that scrolling adds to all of it.
+    const { left, top } = getComputedStyle(hero.el)
+    const frame = hero.el.getBoundingClientRect()
+    this.name = [...hero.el.querySelectorAll(".nameplate svg")].map((svg) => {
+      const word = svg.getBoundingClientRect()
+      return { left: parseFloat(left) + word.left - frame.left, bottom: parseFloat(top) + word.bottom - frame.top, height: word.height }
+    })
     this.gap.bottom = names.el.offsetTop
     this.tour.top = this.header.el.offsetHeight
     this.tour.bottom = Math.min(...this.els.captions.map((t) => t.el.offsetTop))
@@ -187,6 +210,7 @@ export class Page {
   paint(s: Score) {
     if (!this.els) return
     const { els } = this
+    this.gone(s.unbox > 0.3)
     els.hero.set(1 - smooth(0.04, 0.34, s.unbox), -70 * smooth(0, 0.4, s.unbox))
     els.names.set(1 - smooth(0.02, 0.26, s.unbox), 30 * smooth(0, 0.3, s.unbox))
     els.captions.forEach((t, i) => {

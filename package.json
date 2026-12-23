@@ -2,7 +2,7 @@
   "name": "my-v0-project",
   "version": "0.1.0",
   "private": true,
-  "description": "Portfolio of Veer Parikh, a backend-first engineer building with AI.",
+  "description": "Portfolio of Veer Parikh, AI engineer at MCX.",
   "homepage": "https://veerparikh.dev",
   "scripts": {
     "build": "next build",

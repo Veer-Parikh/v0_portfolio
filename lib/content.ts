@@ -1,10 +1,14 @@
 export const site = {
   url: "https://veerparikh.dev",
   name: "Veer Parikh",
-  title: "Veer Parikh, backend and AI engineer",
+  title: "Veer Parikh, AI engineer at MCX",
   description:
-    "Veer Parikh is a backend-first engineer and a Graduate Engineer Trainee in AI at MCX, Mumbai. See the projects, the roles and how to get in touch.",
+    "Veer Parikh is an AI engineer at MCX in Mumbai. See the projects, the roles and how to get in touch.",
 }
+
+/** What Veer does, as they put it. */
+export const job = "AI engineer"
+export const role = `${job} at MCX, Mumbai`
 
 export const contact = {
   email: "parikhveer71@gmail.com",
@@ -14,8 +18,6 @@ export const contact = {
   github: "https://github.com/Veer-Parikh",
   linkedin: "https://www.linkedin.com/in/veer-parikh-811b6027a/",
 }
-
-export const headline = "I build backends and AI that hold up when real users show up."
 
 export type Role = {
   id: string
@@ -89,7 +91,7 @@ export const roles: Role[] = [
 ]
 
 export const introduction =
-  "I’m a backend-first engineer. For the last few years I’ve built APIs, microservices and data pipelines that real people depend on, and I now bring that same systems thinking to AI."
+  "I’m an AI engineer at MCX. For the last few years I’ve built APIs, microservices and data pipelines that real people depend on, and I now bring that same systems thinking to AI."
 
 /** Each group is a line in the list and a track on the skill disc. */
 export const skills = [

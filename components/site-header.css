@@ -30,6 +30,16 @@
 .site-name:hover .mark {
   transform: rotate(360deg);
 }
+.site-name span {
+  transition:
+    opacity 0.35s,
+    transform 0.6s var(--ease);
+}
+/* The room is showing the name in letters a good deal bigger than these. */
+.fx .site-header[data-home]:not([data-past]) .site-name:not(:focus-visible) span {
+  opacity: 0;
+  transform: translateX(-10px);
+}
 .site-nav {
   display: flex;
   align-items: center;

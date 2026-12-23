@@ -1,4 +1,5 @@
 import * as THREE from "three"
+import { EDGE, FILL, PITCH } from "../lettering"
 import { RING } from "./art"
 import { DISTANCE } from "./kit"
 import { LIGHT, light, VERTEX } from "./light"
@@ -161,6 +162,82 @@ void main() {
 }`,
     { uInk: { value: ink }, uFade: { value: 1 } },
     clear,
+  )
+
+/** How much of the room's colour shows in the grooves before light has run along them. work.css has it too. */
+const UNCUT = 0.2
+/**
+ * Veer's name: black letters with bright grooves running along every stroke, which split light the
+ * way a disc's do. They start out as flat as the page draws them, and dark until light reaches them.
+ */
+export const grooved = (ink: THREE.Color) =>
+  make(
+    /* glsl */ `
+uniform vec3 uInk;
+uniform float uRun, uSolid;
+varying vec3 vGroove;
+varying vec4 vTrack;
+${DISC}
+/* A light makes a bright patch on turned metal wherever the grooves run square to it. */
+float patchOf(vec3 s, vec3 groove, float tight) {
+  float along = dot(normalize(s), groove);
+  return exp(-along * along * tight);
+}
+vec3 polished(vec3 v, vec3 n) {
+  vec3 h = reflect(-v, normalize(n));
+  return studio(h, .1) * vec3(.62, .64, .665) + glint(h, vPos, 40.) * .16;
+}
+void main() {
+  vec3 n = normalize(vNormal);
+  vec3 v = normalize(cameraPosition - vPos);
+  vec3 groove = normalize(vGroove);
+  vec3 left = normalize(cross(mat3(modelMatrix)[2], groove));
+  vec3 h = reflect(-v, n);
+  float front = step(.9, abs(vLocalNormal.z));
+
+  // Distance from the middle line of the nearest groove, with round ends.
+  float k = fract(vTrack.x) - .5;
+  const float thick = ${((PITCH * FILL) / 2).toFixed(5)};
+  vec2 b = vec2(abs(k) * ${PITCH.toFixed(5)}, thick + ${EDGE.toFixed(5)} - min(vTrack.y, vTrack.z));
+  float d = (b.y > 0. ? length(b) : b.x) - thick;
+  float aa = max(length(vec2(dFdx(vTrack.x), dFdy(vTrack.x))) * ${PITCH.toFixed(5)}, 1e-5);
+  float line = clamp(.5 - d / aa, 0., 1.) * step(0., vTrack.x);
+
+  vec3 body = uInk * .3 * shade(n, vPos) + studio(h, .14) * fresnel(dot(n, v), .035) * .8 + glint(h, vPos, 50.) * .06;
+  body *= mix(1., .55, front);
+
+  // A groove has two sloping sides. A pixel can be wider than either, so it takes its share of both.
+  vec3 sides = mix(polished(v, n - left * .6), polished(v, n + left * .6), clamp(.5 + k * ${PITCH.toFixed(5)} / aa, 0., 1.));
+  float turned = patchOf(normalize(uLamp - vPos) + v, groove, 7.) * .52
+    + patchOf(vec3(-.36, .82, .44) + v, groove, 9.) * .38
+    + patchOf(vec3(.66, .32, .68) + v, groove, 12.) * .25;
+  // They get closer together along the way, as they do in holographic foil, so the colours run along too.
+  vec3 metal = sides * (.08 + turned) + grating(v + left * vTrack.w * .09, left, groove, 15.) * 3.2;
+
+  // The light that runs along the grooves, white at the front with its colours strung out behind.
+  float since = uRun - vTrack.w - max(vTrack.x, 0.) * .05;
+  float lit = smoothstep(0., .05, since);
+  vec3 trail = textureLod(uSpectrum, vec2(mix(650., 420., clamp(since / .9, 0., 1.)) / 3400., .5), 0.).rgb;
+  metal += (exp(-since * 9.) * 1.3 + trail * exp(-since * 2.4) * 1.5) * lit;
+
+  vec3 drawn = mix(display(uInk), display(uRoom), line * ${UNCUT.toFixed(2)});
+  vec3 dark = mix(drawn, display(body), uSolid * (1. - line));
+  gl_FragColor = vec4(mix(dark, display(mix(body, metal, line)), lit), 1.);
+}`,
+    { uInk: { value: ink }, uRun: { value: 0 }, uSolid: { value: 0 } },
+    {
+      vertexShader: VERTEX.replace(
+        "void main() {",
+        /* glsl */ `
+attribute vec2 aAlong;
+attribute vec4 aTrack;
+varying vec3 vGroove;
+varying vec4 vTrack;
+void main() {
+  vGroove = mat3(modelMatrix) * vec3(aAlong, 0.);
+  vTrack = aTrack;`,
+      ),
+    },
   )
 
 /** ID pass: a printed card in a plastic sleeve, with a foil seal made the way the discs are. */

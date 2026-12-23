@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, mock, test } from "node:test"
-import { arrived, move, stay } from "../lib/moves.ts"
+import { arrived, heading, move, stay } from "../lib/moves.ts"
 import { getStage, setStage } from "../lib/stage.ts"
 
 /*
@@ -41,6 +41,20 @@ test("the text leaves before the page changes, and the new page shows its own", 
   load("/work/b")
   assert.equal(text(), "shown")
   assert.deepEqual(asked(), nothing)
+})
+
+test("the room sets off for home at once if it knows the way, and otherwise when the page is here", () => {
+  const project = { kind: "project", index: 0 } as const
+  go("/", { returning: true })
+  assert.deepEqual(heading(project, true), { kind: "home" })
+  assert.deepEqual(heading(project, false), project, "it has not seen where the name and the shelf go")
+  load("/")
+  assert.deepEqual(heading({ kind: "home" }, false), { kind: "home" })
+})
+
+test("the room sets off for a project at once, and there is always a way to that", () => {
+  go("/work/b", { opening: 1 })
+  assert.deepEqual(heading({ kind: "home" }, false), { kind: "project", index: 1 })
 })
 
 test("turning back before the page has changed brings its text back", () => {

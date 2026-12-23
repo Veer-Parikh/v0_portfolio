@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react"
-import { headline } from "@/lib/content"
+import { role } from "@/lib/content"
 import { projects } from "@/lib/projects"
 import { at, timeline } from "@/lib/world/math"
+import Nameplate from "./nameplate"
 import { Arrangements, Names, ProjectLink, Stops } from "./project-links"
 
 const work = timeline(projects.length)
@@ -11,22 +12,20 @@ export default function Work() {
     <section
       className="work"
       data-scene="work"
-      aria-labelledby="headline"
+      aria-labelledby="name"
       style={{ "--hold": work.length } as CSSProperties}
     >
       <span className="anchor" id="work" style={at(work.stationAt(0))} />
       <div className="pin">
         <div className="surface" data-surface="work" aria-hidden="true" />
         <div className="hero">
-          <h1 id="headline" className="display">
-            {headline}
-          </h1>
-          <div className="hero-side">
-            <p>
-              I’m Veer, a Graduate Engineer Trainee in AI at MCX in Mumbai. Each disc is a project. Open one to see what
-              it does.
-            </p>
-            <Arrangements />
+          <Nameplate />
+          <div className="hero-line">
+            <p className="display">{role}</p>
+            <div className="hero-side">
+              <p>Each disc is a project.</p>
+              <Arrangements />
+            </div>
           </div>
         </div>
         <Names />

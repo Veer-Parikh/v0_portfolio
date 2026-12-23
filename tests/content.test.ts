@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
-import { roles, skills } from "../lib/content.ts"
+import { introduction, role, roles, site, skills } from "../lib/content.ts"
 import { projects } from "../lib/projects.ts"
 import { readSleeve } from "../lib/world/sleeve.ts"
 
@@ -43,6 +43,14 @@ test("the facts Veer confirmed are the ones on the site", () => {
   for (const file of ["app", "components", "lib"].flatMap(walk)) {
     const text = readFileSync(file, "utf8")
     assert.ok(!/10,000|GateHub|8\.9 ?(SGPA|CGPA)/.test(text), `${file} still has an old fact`)
+  }
+})
+
+test("Veer is introduced as an AI engineer at MCX, and as nothing else", () => {
+  assert.equal(role, "AI engineer at MCX, Mumbai")
+  for (const text of [site.title, site.description, introduction]) {
+    assert.match(text, /\ban? AI engineer at MCX|, AI engineer at MCX/)
+    assert.doesNotMatch(text, /backend/i)
   }
 })
 

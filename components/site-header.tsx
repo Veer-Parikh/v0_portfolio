@@ -43,10 +43,10 @@ export default function SiteHeader() {
   )
 
   return (
-    <header className="site-header">
+    <header className="site-header" data-home={home || undefined}>
       <Link className="site-name" href="/" onNavigate={visit("")}>
         <i className="mark" aria-hidden="true" />
-        Veer Parikh
+        <span>Veer Parikh</span>
       </Link>
       <nav className="site-nav" aria-label="Main">
         {links}

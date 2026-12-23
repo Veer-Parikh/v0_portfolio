@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next"
 import { Analytics } from "@vercel/analytics/next"
 import SiteHeader from "@/components/site-header"
 import World from "@/components/world"
-import { contact, site } from "@/lib/content"
+import { contact, job, site } from "@/lib/content"
 import { sans, serif } from "@/lib/fonts"
 import { CRAMPED, PORTRAIT, SHORT } from "@/lib/screen"
 import "./globals.css"
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     url: "/",
     siteName: site.name,
     locale: "en_IN",
-    images: [{ url: "/previews/home.jpg", width: 1200, height: 630, alt: "A shelf of printed discs in open cases" }],
+    images: [{ url: "/previews/home.jpg", width: 1200, height: 630, alt: "Veer Parikh in tall grooved letters behind a shelf of printed discs" }],
   },
   twitter: { card: "summary_large_image" },
   icons: {
@@ -51,7 +51,7 @@ const person = {
   "@type": "Person",
   name: site.name,
   url: site.url,
-  jobTitle: "Graduate Engineer Trainee, AI",
+  jobTitle: job,
   worksFor: {
     "@type": "Organization",
     name: "Multi Commodity Exchange of India Ltd.",
@@ -62,7 +62,7 @@ const person = {
   address: { "@type": "PostalAddress", addressLocality: "Mumbai", addressCountry: "IN" },
   email: `mailto:${contact.email}`,
   sameAs: [contact.github, contact.linkedin],
-  knowsAbout: ["Backend engineering", "Artificial intelligence", "Node.js", "Microservices", "Data systems"],
+  knowsAbout: ["Artificial intelligence", "RAG pipelines", "AI agents", "Node.js", "Microservices", "Data systems"],
 }
 const jsonLd = {
   "@context": "https://schema.org",

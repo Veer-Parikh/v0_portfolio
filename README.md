@@ -1,13 +1,13 @@
 # Veer Parikh — Portfolio
 
-Personal portfolio for **Veer Parikh**, a backend-first software engineer building APIs, microservices, data systems, and applied AI.
+Personal portfolio for **Veer Parikh**, AI engineer at MCX in Mumbai.
 
 Visit the live portfolio: [veerparikh.dev](https://veerparikh.dev)
 
 ## Focus
 
-- Backend engineering with Node.js, Express, and Fastify
 - Applied AI, RAG pipelines, and AI agents
+- Backend engineering with Node.js, Express, and Fastify
 - Microservices, APIs, real-time systems, and data platforms
 - Based in Mumbai, India
 

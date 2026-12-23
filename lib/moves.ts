@@ -1,4 +1,5 @@
 import { getStage, setStage, type Stage } from "./stage"
+import type { Mode } from "./world/collection"
 
 /*
  * Changing page takes a moment: the text leaves, the router is told, and then the page changes.
@@ -44,6 +45,16 @@ export function stay() {
   bound = null
   setStage({ opening: null, returning: false })
   hide(false)
+}
+
+/**
+ * Where the room should be going: wherever the reader has asked for, even before that page is here.
+ * It can only set off for home early if it has seen where things stand on that page.
+ */
+export function heading(place: Mode, knowsHome: boolean): Mode {
+  const { opening, returning } = getStage()
+  if (opening !== null) return { kind: "project", index: opening }
+  return returning && knowsHome ? { kind: "home" } : place
 }
 
 /** Another page is here. If the reader has asked for the next one already, it is only passed through. */

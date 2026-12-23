@@ -1,5 +1,6 @@
 import * as THREE from "three"
 import { glide } from "../glide"
+import { heading } from "../moves"
 import { projectBySlug, projects } from "../projects"
 import { CRAMPED, PORTRAIT } from "../screen"
 import { getStage, setStage, subscribe, type Stage } from "../stage"
@@ -9,6 +10,7 @@ import { DISTANCE, TALL, View } from "./kit"
 import { Letters } from "./letters"
 import { light, lightUp } from "./light"
 import { clamp, damp, dwell, easeInOut, shorter, smooth } from "./math"
+import { gapUnder, Nameplate } from "./nameplate"
 import { Pace } from "./pace"
 import { Page, startScore, type Score } from "./page"
 import { Passes } from "./passes"
@@ -73,9 +75,11 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   await breathe()
   const letters = new Letters()
   await breathe()
+  const name = new Nameplate()
+  await breathe()
   const passes = new Passes(prints)
   const skill = new SkillDisc(prints)
-  scene.add(ground.mesh, shadows.mesh, letters.group, collection.group, passes.group, skill.mesh)
+  scene.add(ground.mesh, shadows.mesh, letters.group, name.group, collection.group, passes.group, skill.mesh)
 
   const pace = new Pace()
   /** Pixels the screen has for each of the page's. It changes with zoom, and from screen to screen. */
@@ -134,8 +138,10 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   function remeasure() {
     page.measure(view)
     glide.measure()
-    collection.fit(view, view.y(page.gap.top), view.y(page.gap.bottom), view.y(page.tour.top), view.y(page.tour.bottom))
+    const [top, bottom] = [view.y(page.gap.top), view.y(page.gap.bottom)]
+    collection.fit(view, view.tall ? top : gapUnder(top, bottom), bottom, view.y(page.tour.top), view.y(page.tour.bottom))
     passes.fit(view, page.tour.top, view.y(page.rack))
+    name.fit(view, page.name)
     wake()
   }
 
@@ -157,16 +163,14 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   const lamp = new THREE.Vector2(-0.35, 0.35)
   const aim = new THREE.Vector2(-0.35, 0.35)
   let steered = -10
+  /** How far the reader's own viewpoint follows the pointer: not at all when it has been left alone. */
+  let sideways = 0
   let tone = ""
 
   const reach = (f: { x: number; y: number }) =>
     Math.hypot(Math.max(f.x, view.w - f.x), Math.max(f.y, view.h - f.y)) + 30
 
-  /** Where the reader wants to be, which they may have asked for before that page is here. */
-  const destination = (): Mode => {
-    const { opening, returning } = getStage()
-    return opening !== null ? { kind: "project", index: opening } : returning ? { kind: "home" } : place
-  }
+  const destination = () => heading(place, page.knows(view))
 
   function enter(next: Mode, picked?: number) {
     const was = mode
@@ -301,12 +305,13 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     }
 
     // The lamp follows the pointer, or wanders by itself where there is none.
-    if (time - steered > 6 || touch) aim.set(Math.sin(time * 0.43) * 0.75, Math.sin(time * 0.61 + 1) * 0.5 + 0.2)
+    const led = !touch && time - steered <= 6
+    if (!led) aim.set(Math.sin(time * 0.43) * 0.75, Math.sin(time * 0.61 + 1) * 0.5 + 0.2)
     lamp.x = damp(lamp.x, aim.x, 5, dt)
     lamp.y = damp(lamp.y, aim.y, 5, dt)
     light.uLamp.value.set(lamp.x * view.half * 0.95, lamp.y * 2.7 + 0.5, 4.4)
-    const still = touch || time - steered > 6
-    camera.position.set(still ? 0 : lamp.x * 0.24, still ? 0 : lamp.y * 0.13, DISTANCE)
+    sideways = damp(sideways, led ? 1 : 0, 3, dt)
+    camera.position.set(lamp.x * 0.24 * sideways, lamp.y * 0.13 * sideways, DISTANCE)
     camera.lookAt(0, 0, 0)
 
     collection.lift = home ? 0 : page.depth(y) / view.unit
@@ -319,6 +324,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     const past = home && score.exit >= 1
     let busy = collection.update(dt, view, score, lamp, past)
     letters.update(view, score, collection.stage, home && !past, dt)
+    if (name.update(dt, view, { unbox: score.unbox, home, pointer: led ? aim : null, cases: collection.cases })) busy = true
     const s = home ? score : null
     if (passes.update(dt, { enter: s?.enter ?? 0, leave: s?.leave ?? 0, role: score.role }, lamp, sway)) busy = true
     if (stage.pulse !== pulses) {
@@ -330,6 +336,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     shadows.begin()
     collection.shadows(shadows, score, view)
     if (home && !past) letters.shadows(shadows, view, score)
+    name.shadows(shadows, view)
     passes.shadows(shadows, lamp)
     shadows.end()
 
@@ -501,7 +508,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       point(null)
       enter({ kind: "project", index }, hit.j)
       go(`/work/${projects[index].slug}`, { opening: index, hover: null })
-    } else if (hit?.type === "tour") go(`/work/${projects[hit.i].slug}`, { opening: hit.i })
+    } else if (hit?.type === "case") name.tap(rayAt(e))
+    else if (hit?.type === "tour") go(`/work/${projects[hit.i].slug}`, { opening: hit.i })
     else if (hit?.type === "pass" && hit.hit) {
       if (hit.hit.i === score.role) passes.flip(hit.hit.i)
       else glide.to(page.roleTop(hit.hit.i))
@@ -566,6 +574,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       unsubscribe()
       glide.stop()
       undress()
+      root.classList.remove("named")
       setStage({ live: false })
       prints.dispose()
       scene.traverse((o) => {
@@ -577,6 +586,12 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       light.uSpectrum.value?.dispose()
       renderer.dispose()
     },
+  }
+
+  /** Uncover the room. The name it holds takes the place of the one on the page. */
+  function show() {
+    canvas.style.visibility = "visible"
+    root.classList.add("named")
   }
 
   /** Wait for the graphics card to finish what it has been given. */
@@ -641,11 +656,11 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     if (mode.kind === "home" && score.unbox <= 0) collection.arrive()
     setStage({ live: true })
     frame(performance.now())
-    canvas.style.visibility = "visible"
+    show()
     await caughtUp()
     if (signal.aborted) return api
   }
-  canvas.style.visibility = "visible"
+  show()
   last = 0
   started = true
   // Turned on its side meanwhile: `resize` starts things once there is height again.

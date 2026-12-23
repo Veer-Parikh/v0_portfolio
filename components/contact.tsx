@@ -44,7 +44,7 @@ export default function Contact() {
           <h2 id="contact-title" className="display">
             Contact
           </h2>
-          <p>Hiring, or stuck on a backend problem? Write to me.</p>
+          <p>Hiring, or stuck on an AI problem? Write to me.</p>
           <a className="email display" href={`mailto:${contact.email}`} aria-label={contact.email}>
             {[...contact.email].map((ch, i) => (
               <span key={i} aria-hidden="true" style={{ transitionDelay: `${i * 14}ms` }}>
