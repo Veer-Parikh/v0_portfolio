@@ -2,10 +2,12 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Mesh, Ray, Vector2, Vector3 } from "three"
 import { words } from "../lib/lettering.ts"
+import type { Theme } from "../lib/theme.ts"
 import { Collection } from "../lib/world/collection.ts"
 import { Flight, newPose, View } from "../lib/world/kit.ts"
 import { gapUnder, Nameplate } from "../lib/world/nameplate.ts"
 import type { Prints } from "../lib/world/prints.ts"
+import { Sweep } from "../lib/world/sweep.ts"
 
 const FRAME = 1 / 60
 const HIGH = 180
@@ -20,7 +22,7 @@ function room() {
   view.resize(1366, 650, 650, false)
   const name = new Nameplate()
   name.fit(view, BOXES)
-  const now = { unbox: 0, home: true, pointer: null as Vector2 | null, cases: [{ discMove: new Flight() }] }
+  const now = { unbox: 0, home: true, pointer: null as Vector2 | null, cases: [{ discMove: new Flight() }], lights: new Sweep<Theme>("light", 0) }
   const rest = newPose()
   /** Let time pass. Returns whether anything was still moving at the end of it. */
   const wait = (seconds: number, each?: (t: number) => void) => {
@@ -28,13 +30,23 @@ function room() {
     for (let i = 1; i <= Math.round(seconds / FRAME); i++) {
       each?.(i * FRAME)
       now.cases[0].discMove.update(rest, FRAME)
+      now.lights.update(FRAME)
       moving = name.update(FRAME, view, now)
     }
     return moving
   }
   const letters = name.group.children.flatMap((word) => word.children) as Mesh[]
   const lean = () => letters.map((m) => m.rotation.x)
-  const { uRun: light } = (letters[0].material as never as { uniforms: { uRun: { value: number } } }).uniforms
+  const { uRun } = (letters[0].material as never as { uniforms: { uRun: { value: Vector2 } } }).uniforms
+  /** How far light has run along the grooves, as they are by day and in the dark. */
+  const light = {
+    get value() {
+      return uRun.value.x
+    },
+    get dark() {
+      return uRun.value.y
+    },
+  }
   return { view, name, now, rest, wait, letters, lean, light }
 }
 const most = (v: number[]) => Math.max(...v.map(Math.abs))
@@ -250,4 +262,46 @@ test("light runs through the whole name once, however the name is first met", ()
   assert.ok(uRun.value > 0.5 && uRun.value < end, `on its way: ${uRun.value.toFixed(2)} of ${end.toFixed(2)}`)
   assert.equal(wait(6), false, "then the room can rest")
   assert.ok(uRun.value > end + 1, "with every groove lit")
+})
+
+test("when the lights change, it goes dark first and then light runs through the name again", () => {
+  const { now, wait, light } = room()
+  wait(8)
+  const lit = light.value
+  assert.ok(light.dark === 0, "nothing has run in the dark yet")
+  now.lights.to("dark", 1)
+  wait(0.45)
+  assert.ok(light.value === lit && light.dark === 0, "lit on one side of the change, and not yet on the other")
+  wait(0.9)
+  assert.ok(light.dark > 0.5, "then it runs")
+  assert.equal(wait(6), false, "and the room can rest")
+  assert.equal(light.dark, lit)
+  now.lights.to("light", 1)
+  wait(0.45)
+  assert.equal(light.value, 0, "the same on the way back")
+  wait(7)
+  assert.equal(light.value, lit)
+})
+
+test("a change of lights that is called off leaves the name as it was", () => {
+  const { now, wait, light } = room()
+  wait(8)
+  const lit = light.value
+  now.lights.to("dark", 1)
+  wait(0.4)
+  now.lights.to("light", 1)
+  wait(3, () => assert.equal(light.value, lit))
+  assert.equal(light.dark, 0)
+})
+
+test("a change of lights made elsewhere on the page waits for the name to come back", () => {
+  const { now, wait, light } = room()
+  wait(8)
+  now.unbox = 1
+  now.lights.to("dark", 1)
+  wait(4)
+  assert.equal(light.dark, 0)
+  now.unbox = 0
+  wait(1)
+  assert.ok(light.dark > 0.5)
 })

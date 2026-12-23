@@ -1,9 +1,11 @@
 import type { CSSProperties } from "react"
 import { role } from "@/lib/content"
 import { projects } from "@/lib/projects"
+import { painted } from "@/lib/rooms"
 import { at, timeline } from "@/lib/world/math"
 import Nameplate from "./nameplate"
 import { Arrangements, Names, ProjectLink, Stops } from "./project-links"
+import Still from "./still"
 
 const work = timeline(projects.length)
 
@@ -32,7 +34,7 @@ export default function Work() {
         <h2 className="unseen">Work</h2>
         <ol className="tour">
           {projects.map((p, i) => (
-            <li key={p.slug} style={{ "--room": p.room, "--room-ink": p.ink } as CSSProperties}>
+            <li key={p.slug} className="painted" style={painted(i)}>
               <article>
                 <h3 className="serif">{p.title}</h3>
                 <p>{p.summary}</p>
@@ -40,7 +42,7 @@ export default function Work() {
                   Open {p.title}
                 </ProjectLink>
               </article>
-              <img src={`/stills/${p.slug}.webp`} alt="" width={640} height={640} loading="lazy" decoding="async" />
+              <Still name={p.slug} width={640} height={640} />
             </li>
           ))}
         </ol>

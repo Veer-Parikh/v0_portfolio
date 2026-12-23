@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { dwell, timeline, wheel, wrap } from "../lib/world/math.ts"
+import { dwell, easeInOut, timeline, wheel, wrap } from "../lib/world/math.ts"
 import { Pace } from "../lib/world/pace.ts"
 import { Rope } from "../lib/world/rope.ts"
-import { Sweep } from "../lib/world/sweep.ts"
+import { reachedAt, Sweep } from "../lib/world/sweep.ts"
 
 test("discs come to rest exactly on each station and never roll backwards", () => {
   for (let i = 0; i <= 6; i++) assert.equal(dwell(i), i)
@@ -109,7 +109,7 @@ test("a pass thrown by hand swings freely before it calms down", () => {
 test("a colour changed again before it has crossed the screen never jumps", () => {
   // Eleven points across a screen. A sweep starts a tenth of a screen beyond one side.
   const points = Array.from({ length: 11 }, (_, i) => i / 10)
-  const look = (s: Sweep) => points.map((x) => (Math.abs(x - (s.side > 0 ? 1.1 : -0.1)) < s.spread * 1.15 ? s.over : s.under))
+  const look = (s: Sweep<string>) => points.map((x) => (Math.abs(x - (s.side > 0 ? 1.1 : -0.1)) < s.spread * 1.15 ? s.over : s.under))
   for (const next of ["green", "red"]) {
     for (let frames = 0; frames < 60; frames += 4) {
       const s = new Sweep("red")
@@ -127,6 +127,39 @@ test("a colour changed again before it has crossed the screen never jumps", () =
       assert.ok(seen.every((c) => c === next), `ends ${next}: ${seen}`)
     }
   }
+})
+
+test("a change of lights that is called off goes back the way it came, and can be made again at once", () => {
+  const lights = new Sweep("light", 0)
+  const wait = (frames: number, each?: () => void) => {
+    let moving = false
+    for (let i = 0; i < frames; i++) {
+      moving = lights.update(1 / 60)
+      each?.()
+    }
+    return moving
+  }
+  lights.to("dark", 1)
+  wait(24)
+  const far = lights.spread
+  assert.ok(lights.over === "dark" && far > 0.1 && far < 0.9, `part of the way: ${far.toFixed(2)}`)
+  lights.to("light", 1)
+  let last = far
+  wait(22, () => {
+    assert.ok(lights.over === "dark" && lights.spread < last, "the dark draws back")
+    last = lights.spread
+  })
+  assert.equal(wait(5), false, "then everything rests")
+  assert.deepEqual([lights.under, lights.over], ["light", "light"])
+  lights.to("dark", 1)
+  wait(1)
+  assert.equal(lights.over, "dark", "and the next one sets off straight away")
+  wait(70)
+  assert.ok(lights.over === "dark" && lights.spread === 1)
+})
+
+test("words are told exactly when a change of lights will reach them", () => {
+  for (let share = 0; share <= 1; share += 0.05) assert.ok(Math.abs(easeInOut(reachedAt(share)) - share) < 1e-9, `${share}`)
 })
 
 test("zooming in, or a sharper screen, is drawn sharper", () => {

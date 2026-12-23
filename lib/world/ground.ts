@@ -1,6 +1,6 @@
 import * as THREE from "three"
-import { light } from "./light"
-import type { View } from "./kit"
+import { LAMP, type Room } from "../rooms"
+import { FLOOD, light } from "./light"
 
 /** A spreading patch of colour: centre and radius in CSS pixels from the top left. */
 export type Flood = { x: number; y: number; r: number }
@@ -10,10 +10,17 @@ const triangle = () => {
   g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3))
   return g
 }
+type Pair = { value: [THREE.Vector3, THREE.Vector3] }
+const pair = (): Pair => ({ value: [new THREE.Vector3(), new THREE.Vector3()] })
 /** Display colour, not linear: the room has to match the page's CSS colours exactly. */
-const flat = (hex: string, out = new THREE.Vector3()) => {
+const flat = (hex: string, out: THREE.Vector3) => {
   const n = parseInt(hex.slice(1), 16)
-  return out.set((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255)
+  out.set((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255)
+}
+/** A room's walls with the lights on, and with them off. */
+const walls = ({ light, dark }: Room, { value }: Pair) => {
+  flat(light.wall, value[0])
+  flat(dark.wall, value[1])
 }
 
 /**
@@ -23,13 +30,14 @@ const flat = (hex: string, out = new THREE.Vector3()) => {
 export class Ground {
   readonly mesh: THREE.Mesh
   private u = {
-    uSize: { value: new THREE.Vector2() },
-    uDensity: { value: 1 },
-    uTime: { value: 0 },
-    uHomeA: { value: new THREE.Vector3() },
-    uHomeB: { value: new THREE.Vector3() },
-    uPageA: { value: new THREE.Vector3() },
-    uPageB: { value: new THREE.Vector3() },
+    uScreen: light.uScreen,
+    uTime: light.uTime,
+    uDusk: light.uDusk,
+    uChange: light.uChange,
+    uHomeA: pair(),
+    uHomeB: pair(),
+    uPageA: pair(),
+    uPageB: pair(),
     uHome: { value: new THREE.Vector3() },
     uPage: { value: new THREE.Vector3() },
     uWipe: { value: new THREE.Vector3() },
@@ -45,26 +53,21 @@ export class Ground {
         uniforms: this.u,
         vertexShader: "void main() { gl_Position = vec4(position.xy, 1., 1.); }",
         fragmentShader: /* glsl */ `
-uniform vec2 uSize;
-uniform float uDensity, uTime, uStars;
-uniform vec3 uHomeA, uHomeB, uPageA, uPageB, uHome, uPage, uWipe, uSpot;
+${FLOOD}
+uniform float uStars;
+uniform vec3 uHomeA[2], uHomeB[2], uPageA[2], uPageB[2], uHome, uPage, uWipe, uSpot;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-/* Inside a flood, with an edge that ripples like liquid. */
-float flood(vec2 p, vec3 c) {
-  if (c.z <= 0.) return 0.;
-  vec2 d = p - c.xy;
-  float a = atan(d.y, d.x);
-  float sway = min(c.z * .05, 16.);
-  float r = c.z + sway * (sin(a * 5. + uTime * 1.3) + .6 * sin(a * 9. - uTime * 1.9));
-  return 1. - smoothstep(r - 1.2, r + 1.2, length(d));
-}
 void main() {
-  vec2 p = vec2(gl_FragCoord.x, uSize.y * uDensity - gl_FragCoord.y) / uDensity;
-  vec3 c = mix(mix(uHomeA, uHomeB, flood(p, uHome)), mix(uPageA, uPageB, flood(p, uPage)), flood(p, uWipe));
-  // The lamp warms the wall it points at; corners fall away a little.
+  vec2 p = place();
+  float dusk = darkness(p);
+  vec3 home = mix(mix(uHomeA[0], uHomeA[1], dusk), mix(uHomeB[0], uHomeB[1], dusk), flood(p, uHome));
+  vec3 page = mix(mix(uPageA[0], uPageA[1], dusk), mix(uPageB[0], uPageB[1], dusk), flood(p, uPage));
+  vec3 c = mix(home, page, flood(p, uWipe));
+  // The lamp warms the wall it points at, and is all there is to see it by in the dark. Corners fall away a little.
   float lamp = exp(-dot(p - uSpot.xy, p - uSpot.xy) / (uSpot.z * uSpot.z));
-  vec2 q = p / uSize - vec2(.5, .42);
-  c *= 1. + lamp * .035 - dot(q, q) * .07;
+  vec2 q = p / uScreen.xy - vec2(.5, .42);
+  c *= 1. + lamp * .035 * (1. - dusk) - dot(q, q) * .07;
+  c += (c * ${LAMP.share} + ${LAMP.more}) * lamp * dusk * (1. - uStars);
   if (uStars > 0.) {
     c += vec3(.05, .055, .07) * lamp * uStars;
     vec2 cell = floor(p / 46.);
@@ -81,27 +84,58 @@ void main() {
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = -100
   }
-  resize(view: View, density: number) {
-    this.u.uSize.value.set(view.w, view.h)
-    this.u.uDensity.value = density
-  }
-  home(a: string, b: string, f: Flood) {
-    flat(a, this.u.uHomeA.value)
-    flat(b, this.u.uHomeB.value)
+  home(a: Room, b: Room, f: Flood) {
+    walls(a, this.u.uHomeA)
+    walls(b, this.u.uHomeB)
     this.u.uHome.value.set(f.x, f.y, f.r)
   }
-  page(a: string, b: string, f: Flood) {
-    flat(a, this.u.uPageA.value)
-    flat(b, this.u.uPageB.value)
+  page(a: Room, b: Room, f: Flood) {
+    walls(a, this.u.uPageA)
+    walls(b, this.u.uPageB)
     this.u.uPage.value.set(f.x, f.y, f.r)
   }
   wipe(f: Flood) {
     this.u.uWipe.value.set(f.x, f.y, f.r)
   }
-  spot(x: number, y: number, r: number, time: number, stars: number) {
+  spot(x: number, y: number, r: number, stars: number) {
     this.u.uSpot.value.set(x, y, r)
-    this.u.uTime.value = time
     this.u.uStars.value = stars
+  }
+}
+
+/** While the lights change, the last of the light splits into its colours along the edge, on the dark side of it. */
+export class Edge {
+  readonly mesh: THREE.Mesh
+  constructor() {
+    const { uScreen, uTime, uDusk, uChange, uSpectrum } = light
+    this.mesh = new THREE.Mesh(
+      triangle(),
+      new THREE.ShaderMaterial({
+        depthTest: false,
+        depthWrite: false,
+        transparent: true,
+        blending: THREE.CustomBlending,
+        blendSrc: THREE.OneFactor,
+        blendDst: THREE.OneMinusSrcColorFactor,
+        uniforms: { uScreen, uTime, uDusk, uChange, uSpectrum },
+        vertexShader: "void main() { gl_Position = vec4(position.xy, 0., 1.); }",
+        fragmentShader: /* glsl */ `
+${FLOOD}
+uniform sampler2D uSpectrum;
+void main() {
+  float away = inside(place(), uChange) * (1. - 2. * uDusk);
+  if (away < -1.5 || away > 110.) discard;
+  vec3 split = textureLod(uSpectrum, vec2(mix(655., 415., clamp(away / 40., 0., 1.)) / 3400., .5), 0.).rgb;
+  vec3 c = split * exp(-away * .055) * .3 + exp(-away * .5) * .9;
+  gl_FragColor = vec4(pow(c, vec3(1. / 2.2)) * smoothstep(-1.5, 1., away), 1.);
+}`,
+      }),
+    )
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = 100
+  }
+  update() {
+    this.mesh.visible = light.uChange.value.z > 0
   }
 }
 

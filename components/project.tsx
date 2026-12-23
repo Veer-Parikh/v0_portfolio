@@ -1,6 +1,7 @@
-import type { CSSProperties } from "react"
 import { projects } from "@/lib/projects"
+import { painted } from "@/lib/rooms"
 import { BackToWork, ProjectLink } from "./project-links"
+import Still from "./still"
 
 export default function ProjectView({ index }: { index: number }) {
   const p = projects[index]
@@ -8,10 +9,10 @@ export default function ProjectView({ index }: { index: number }) {
   const previous = (index + n - 1) % n
   const next = (index + 1) % n
   return (
-    <main id="main" className="project" style={{ "--room": p.room, "--room-ink": p.ink } as CSSProperties}>
+    <main id="main" className="project painted" style={painted(index)}>
       <div className="surface" data-surface="case" aria-hidden="true" />
       <BackToWork className="project-back">Back to all work</BackToWork>
-      <img className="project-still" src={`/stills/${p.slug}-open.webp`} alt="" width={1200} height={760} loading="lazy" decoding="async" />
+      <Still className="project-still" name={`${p.slug}-open`} width={1200} height={760} />
       <div className="project-text">
         <h1 className="serif">{p.title}</h1>
         <p className="project-summary">{p.summary}</p>

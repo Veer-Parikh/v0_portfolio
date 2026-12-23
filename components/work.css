@@ -145,7 +145,7 @@
   right: 0;
   height: 3px;
   border-radius: 3px;
-  background: var(--disc);
+  background: light-dark(var(--disc-light), var(--disc-dark));
   transform: scaleX(0);
   transform-origin: 0 50%;
   transition: transform 0.5s var(--ease);

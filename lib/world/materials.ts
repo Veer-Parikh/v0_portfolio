@@ -1,5 +1,6 @@
 import * as THREE from "three"
 import { EDGE, FILL, PITCH } from "../lettering"
+import type { Room } from "../rooms"
 import { RING } from "./art"
 import { DISTANCE } from "./kit"
 import { LIGHT, light, VERTEX } from "./light"
@@ -19,10 +20,12 @@ varying vec2 vUv;
 const make = (fragmentShader: string, uniforms: Uniforms = {}, options: THREE.ShaderMaterialParameters = {}) =>
   new THREE.ShaderMaterial({
     vertexShader: VERTEX,
-    fragmentShader: HEAD + fragmentShader,
+    fragmentShader: HEAD + fragmentShader.replace("void main() {", "void main() {\n  look();"),
     uniforms: { ...light, ...uniforms },
     ...options,
   })
+/** A room's ink with the lights on, and with them off. */
+const inks = ({ light, dark }: Room) => ({ value: [new THREE.Color(light.ink), new THREE.Color(dark.ink)] })
 /** Colour already multiplied by its opacity, so highlights stay bright on clear plastic. */
 const clear: THREE.ShaderMaterialParameters = { transparent: true, premultipliedAlpha: true }
 
@@ -109,13 +112,13 @@ void main() {
   float side = vLocalNormal.z;
   float aa = fwidth(r);
   vec3 g = grating(v, radial, groove, 34.);
-  vec3 room = studio(h, .07);
-  vec3 mirror = room * vec3(.88, .91, .95);
+  vec3 seen = studio(h, .07);
+  vec3 mirror = seen * vec3(.88, .91, .95);
   vec3 c;
   if (side > .5) {
     vec3 ink = texture2D(map, vLocal.xy * .5 + .5).rgb;
     vec3 paint = ink * shade(n, vPos)
-      + room * fresnel(dot(n, v), .035) * .8
+      + seen * fresnel(dot(n, v), .035) * .8
       + glint(h, vPos, 55.) * .07
       + g * (.1 + .2 * ink);
     vec3 metal = mirror * .7 + g * .9;
@@ -125,7 +128,7 @@ void main() {
     float data = smoothstep(.40 - aa, .40 + aa, r);
     c = mirror * mix(.8, .5, data) + g * mix(.15, 1.35, data);
   } else {
-    c = room * .75;
+    c = seen * .75;
   }
   vec4 color = vec4(display(c), 1.);
   float hub = 1. - smoothstep(.33 - aa, .33 + aa, r);
@@ -136,7 +139,7 @@ void main() {
     line += 1. - smoothstep(aa, .008 + aa, abs(r - .158));
     float f = fresnel(dot(n, v), .05);
     float a = .16 + line * .3 + f * .4;
-    vec3 plastic = room * (f + .035) + shade(n, vPos) * line * .2 + glint(h, vPos, 300.) * .4 + g * .05;
+    vec3 plastic = seen * (f + .035) + shade(n, vPos) * line * .2 + glint(h, vPos, 300.) * .4 + g * .05;
     color = mix(color, vec4(veil(plastic, wall(), a), a), hub);
   }
   gl_FragColor = color;
@@ -146,21 +149,22 @@ void main() {
   )
 
 /** Standing letters: enamel in the room's ink. */
-export const enamel = (ink: THREE.Color) =>
+export const enamel = (room: Room) =>
   make(
     /* glsl */ `
-uniform vec3 uInk;
+uniform vec3 uInks[2];
 uniform float uFade;
 void main() {
+  vec3 ink = mix(uInks[0], uInks[1], dusk);
   vec3 n = normalize(vNormal);
   vec3 v = normalize(cameraPosition - vPos);
   vec3 h = reflect(-v, n);
   float front = smoothstep(.6, .95, vLocalNormal.z);
-  vec3 body = mix(mix(uInk * .55, uRoom * .5, .28), uInk, front);
+  vec3 body = mix(mix(ink * .55, room * .5, .28), ink, front);
   vec3 c = body * shade(n, vPos) + studio(h, .16) * fresnel(dot(n, v), .035) * .8 + glint(h, vPos, 40.) * .05;
   gl_FragColor = vec4(display(c) * uFade, uFade);
 }`,
-    { uInk: { value: ink }, uFade: { value: 1 } },
+    { uInks: inks(room), uFade: { value: 1 } },
     clear,
   )
 
@@ -170,11 +174,12 @@ const UNCUT = 0.2
  * Veer's name: black letters with bright grooves running along every stroke, which split light the
  * way a disc's do. They start out as flat as the page draws them, and dark until light reaches them.
  */
-export const grooved = (ink: THREE.Color) =>
+export const grooved = (room: Room) =>
   make(
     /* glsl */ `
-uniform vec3 uInk;
-uniform float uRun, uSolid;
+uniform vec3 uInks[2];
+uniform vec2 uRun;
+uniform float uSolid;
 varying vec3 vGroove;
 varying vec4 vTrack;
 ${DISC}
@@ -203,7 +208,8 @@ void main() {
   float aa = max(length(vec2(dFdx(vTrack.x), dFdy(vTrack.x))) * ${PITCH.toFixed(5)}, 1e-5);
   float line = clamp(.5 - d / aa, 0., 1.) * step(0., vTrack.x);
 
-  vec3 body = uInk * .3 * shade(n, vPos) + studio(h, .14) * fresnel(dot(n, v), .035) * .8 + glint(h, vPos, 50.) * .06;
+  vec3 ink = mix(uInks[0], uInks[1], dusk);
+  vec3 body = ink * .3 * shade(n, vPos) + studio(h, .14) * fresnel(dot(n, v), .035) * .8 + glint(h, vPos, 50.) * .06;
   body *= mix(1., .55, front);
 
   // A groove has two sloping sides. A pixel can be wider than either, so it takes its share of both.
@@ -215,16 +221,16 @@ void main() {
   vec3 metal = sides * (.08 + turned) + grating(v + left * vTrack.w * .09, left, groove, 15.) * 3.2;
 
   // The light that runs along the grooves, white at the front with its colours strung out behind.
-  float since = uRun - vTrack.w - max(vTrack.x, 0.) * .05;
+  float since = mix(uRun.x, uRun.y, dusk) - vTrack.w - max(vTrack.x, 0.) * .05;
   float lit = smoothstep(0., .05, since);
   vec3 trail = textureLod(uSpectrum, vec2(mix(650., 420., clamp(since / .9, 0., 1.)) / 3400., .5), 0.).rgb;
   metal += (exp(-since * 9.) * 1.3 + trail * exp(-since * 2.4) * 1.5) * lit;
 
-  vec3 drawn = mix(display(uInk), display(uRoom), line * ${UNCUT.toFixed(2)});
+  vec3 drawn = mix(display(ink), display(room), line * ${UNCUT.toFixed(2)});
   vec3 dark = mix(drawn, display(body), uSolid * (1. - line));
   gl_FragColor = vec4(mix(dark, display(mix(body, metal, line)), lit), 1.);
 }`,
-    { uInk: { value: ink }, uRun: { value: 0 }, uSolid: { value: 0 } },
+    { uInks: inks(room), uRun: { value: new THREE.Vector2() }, uSolid: { value: 0 } },
     {
       vertexShader: VERTEX.replace(
         "void main() {",
@@ -259,9 +265,10 @@ void main() {
   vec3 h = reflect(-v, n);
   float face = vLocalNormal.z;
   float f = fresnel(dot(n, v), .045);
-  vec3 room = studio(h, .08);
+  vec3 seen = studio(h, .08);
   vec3 matte = shade(n, vPos);
-  vec3 sleeve = vec3(.02, .022, .028) * matte + room * (f + .05);
+  // A dark sleeve would be lost against a dark wall, so it catches more of the light there.
+  vec3 sleeve = (vec3(.02, .022, .028) * matte + seen * (f + .05)) * (1. + 1.4 * dusk);
   vec3 c = sleeve;
   if (abs(face) > .8) {
     vec2 q = vLocal.xy / uSize;
@@ -280,14 +287,14 @@ void main() {
       float seal = (1. - smoothstep(1. - ring, 1. + ring, r)) * smoothstep(.2 - ring, .2 + ring, r);
       mat3 m = mat3(modelMatrix);
       vec3 radial = normalize(m * vec3(s / max(r, .001), 0.));
-      vec3 foil = room * .42 + grating(v, radial, cross(n, radial), 9.) * .8 + .03;
+      vec3 foil = seen * .42 + grating(v, radial, cross(n, radial), 9.) * .8 + .03;
       foil *= .82 + .18 * step(.5, fract(r * 9.));
       lit = mix(lit, foil, seal * .92);
     }
-    c = mix(sleeve, lit + room * f * .9 + glint(h, vPos, 240.) * .25 + glint(h, vPos, 26.) * .035, inside);
+    c = mix(sleeve, lit + seen * f * .9 + glint(h, vPos, 240.) * .25 + glint(h, vPos, 26.) * .035, inside);
     c += (1. - smoothstep(0., aa * 2., abs(d))) * .12 * matte;
   }
-  gl_FragColor = vec4(mix(display(c), display(uRoom), uHaze), 1.);
+  gl_FragColor = vec4(mix(display(c), display(room), uHaze), 1.);
 }`,
     {
       uFront: front,
@@ -312,7 +319,7 @@ void main() {
   vec3 v = normalize(cameraPosition - vPos);
   vec3 h = reflect(-v, n);
   vec3 c = texture2D(map, vUv).rgb * shade(n, vPos) + studio(h, .5) * fresnel(dot(n, v), .03) * .4;
-  gl_FragColor = vec4(mix(display(c), display(uRoom), uHaze) * a, a);
+  gl_FragColor = vec4(mix(display(c), display(room), uHaze) * a, a);
 }`,
     { map, uHaze: { value: 0 }, uFade: fade },
     { ...clear, side: THREE.DoubleSide },
@@ -327,7 +334,7 @@ void main() {
   vec3 v = normalize(cameraPosition - vPos);
   vec3 h = reflect(-v, n);
   vec3 c = studio(h, .16) * vec3(.74, .77, .82) + glint(h, vPos, 50.) * .6;
-  gl_FragColor = vec4(mix(display(c), display(uRoom), uHaze), 1.);
+  gl_FragColor = vec4(mix(display(c), display(room), uHaze), 1.);
 }`,
     { uHaze: { value: 0 } },
   )
@@ -355,7 +362,7 @@ void main() {
   vec3 h = reflect(-v, n);
   vec3 g = grating(v, radial, groove, 26.);
   float data = smoothstep(.36 - aa, .36 + aa, r);
-  vec3 room = studio(h, .08);
+  vec3 seen = studio(h, .08);
 
   // Which ring, and where along its line of text.
   float k = (${RING.outer.toFixed(3)} - r) / ${RING.width.toFixed(4)};
@@ -370,7 +377,7 @@ void main() {
 
   float wave = exp(-pow((r - uPulse) * 13., 2.));
   vec3 c = vec3(.0085, .009, .011) * shade(n, vPos)
-    + room * (fresnel(dot(n, v), .05) + .035)
+    + seen * (fresnel(dot(n, v), .05) + .035)
     + g * mix(.04, .15 + lit * .25 + uGlow * .5 + uBeyond * .3, data)
     + glint(h, vPos, 90.) * .12;
   c *= 1. - gap * inRing * .55;
@@ -380,7 +387,7 @@ void main() {
   float rim = clamp((r - .15) / .085, 0., 1.);
   float line = .5 + .5 * sin(r * 1100.);
   line = mix(1., line, .3 * (1. - smoothstep(.0004, .0016, aa)));
-  vec3 hub = (room * .1 + .01) * line;
+  vec3 hub = (seen * .1 + .01) * line;
   hub += textureLod(uSpectrum, vec2(mix(410., 660., rim) / 3400., .5), 0.).rgb * exp(-rim * 2.6) * uBeyond * 1.5 * line;
   c = mix(c, hub, 1. - smoothstep(.235 - aa, .235 + aa, r));
   float a = body * uFade;

@@ -3,7 +3,7 @@
   z-index: 3;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: clamp(14px, 1.6vw, 26px);
   height: var(--head);
   padding-inline: var(--edge);
   color: var(--fg);
@@ -12,6 +12,7 @@
   text-decoration: none;
 }
 .site-name {
+  margin-right: auto;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -67,6 +68,75 @@
 .site-nav a[aria-current]::after {
   transform: none;
   transform-origin: 0 50%;
+}
+.lights {
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline: -11px;
+  border-radius: 50%;
+  transition: transform 0.35s var(--ease);
+}
+.lights:active {
+  transform: scale(0.88);
+}
+/* It only works with JavaScript, which puts this on the page. */
+[data-theme] .lights {
+  display: grid;
+}
+/* A disc. With the lights off its hole has grown and slid aside, which leaves a crescent. */
+.lights i {
+  --hole: 3.4px;
+  --x: 11px;
+  --y: 11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: currentColor;
+  mask: radial-gradient(circle at var(--x) var(--y), transparent calc(var(--hole) - 0.4px), #000 calc(var(--hole) + 0.4px));
+  transition:
+    --hole 0.7s var(--ease),
+    --x 0.7s var(--ease),
+    --y 0.7s var(--ease);
+}
+[data-theme="dark"] .lights i {
+  --hole: 9px;
+  --x: 16px;
+  --y: 7px;
+}
+@media (hover: hover) {
+  .lights:hover i {
+    --hole: 4.6px;
+    --x: 12.6px;
+    --y: 9.7px;
+  }
+  [data-theme="dark"] .lights:hover i {
+    --hole: 7.8px;
+    --x: 14.6px;
+    --y: 8.2px;
+  }
+}
+/* Windows' high contrast paints over every background, and this mark is one. */
+@media (forced-colors: active) {
+  .lights i {
+    background: ButtonText;
+  }
+}
+@property --hole {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 .site-menu {
   display: none;

@@ -83,8 +83,15 @@ function spectrumMap() {
 /** One lamp (the pointer) and one room, shared by every material. */
 export const light = {
   uLamp: { value: new Vector3(-2, 2.4, 4.5) },
-  uRoom: { value: new THREE.Color() },
+  /** The room's colour with the lights on, and with them off. */
+  uRooms: { value: [new THREE.Color(), new THREE.Color()] },
   uNight: { value: 0 },
+  /** Whether the lights are off, and the change sweeping over that: its middle and radius in CSS pixels. */
+  uDusk: { value: 0 },
+  uChange: { value: new Vector3() },
+  /** The window in CSS pixels, and how many of the screen's go into one of them. */
+  uScreen: { value: new Vector3(1, 1, 1) },
+  uTime: { value: 0 },
   uStudio: { value: null as THREE.Texture | null },
   uSpectrum: { value: null as THREE.Texture | null },
 }
@@ -93,11 +100,38 @@ export function lightUp() {
   light.uSpectrum.value = spectrumMap()
 }
 
+/** Colours that spread over the screen, whatever is standing there. */
+export const FLOOD = /* glsl */ `
+uniform vec3 uScreen, uChange;
+uniform float uTime, uDusk;
+/* This pixel's place on the page, in CSS pixels from the top left. */
+vec2 place() { return vec2(gl_FragCoord.x, uScreen.y * uScreen.z - gl_FragCoord.y) / uScreen.z; }
+/* How far inside a flood this is, in pixels. Its edge ripples like liquid. */
+float inside(vec2 p, vec3 c) {
+  vec2 d = p - c.xy;
+  float a = atan(d.y, d.x);
+  float sway = min(c.z * .05, 16.);
+  return c.z + sway * (sin(a * 5. + uTime * 1.3) + .6 * sin(a * 9. - uTime * 1.9)) - length(d);
+}
+float flood(vec2 p, vec3 c) { return c.z <= 0. ? 0. : smoothstep(-1.2, 1.2, inside(p, c)); }
+/* 0 where the lights are on, 1 where they are off. */
+float darkness(vec2 p) { return abs(uDusk - flood(p, uChange)); }
+`
+
 export const LIGHT = /* glsl */ `
+${FLOOD}
 uniform vec3 uLamp;
-uniform vec3 uRoom;
+uniform vec3 uRooms[2];
 uniform float uNight;
 uniform sampler2D uStudio, uSpectrum;
+
+/* How dark it is here, and the room's colour in that light. Every material looks round first. */
+float dusk;
+vec3 room;
+void look() {
+  dusk = darkness(place());
+  room = mix(uRooms[0], uRooms[1], dusk);
+}
 
 /* Linear light to display values, rolling highlights off instead of clipping them. */
 vec3 display(vec3 c) {
@@ -117,14 +151,14 @@ float fresnel(float facing, float base) {
 vec3 veil(vec3 add, vec3 behind, float a) {
   return display(behind * (1. - a) + add) - display(behind) * (1. - a);
 }
-vec3 wall() { return uRoom * (1. - uNight * .975); }
+vec3 wall() { return room * (1. - uNight * .975); }
 /* What a shiny surface sees when it looks in direction d. */
 vec3 studio(vec3 d, float rough) {
   vec3 o = d / (abs(d.x) + abs(d.y) + abs(d.z));
   vec2 at = mix((1. - abs(o.yx)) * (step(0., o.xy) * 2. - 1.), o.xy, step(0., o.z));
   vec3 lamps = textureLod(uStudio, at * .5 + .5, 0.).rgb;
   float lit = mix(mix(lamps.r, lamps.g, clamp((rough - ${ROUGH[0]}) / ${(ROUGH[1] - ROUGH[0]).toFixed(3)}, 0., 1.)), lamps.b, clamp((rough - ${ROUGH[1]}) / ${(ROUGH[2] - ROUGH[1]).toFixed(3)}, 0., 1.));
-  vec3 walls = uRoom * mix(.42, 1., smoothstep(-.8, .7, d.y));
+  vec3 walls = room * mix(.42, 1., smoothstep(-.8, .7, d.y));
   return walls * (1. - uNight * .975) + lit * mix(1., .4, uNight);
 }
 /* The pointer's lamp as a highlight. */
@@ -135,7 +169,7 @@ float glint(vec3 r, vec3 p, float sharp) {
 vec3 shade(vec3 n, vec3 p) {
   float key = max(dot(n, vec3(${KEY.toArray().map((v) => v.toFixed(4))})), 0.);
   float lamp = max(dot(n, normalize(uLamp - p)), 0.);
-  vec3 day = mix(uRoom * .5 + .04, vec3(.86), .5 + .5 * n.y) + key * .42 + lamp * .24;
+  vec3 day = mix(room * .5 + .04, vec3(.86), .5 + .5 * n.y) + key * .42 + lamp * .24;
   return mix(day, vec3(.06 + lamp * .62 + key * .1), uNight);
 }
 /*

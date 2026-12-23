@@ -17,6 +17,8 @@ export type Project = {
   /** Colour of the room while this disc is out, and the ink that reads on it. */
   room: string
   ink: string
+  /** The same with the lights off. */
+  dark: { wall: string; ink: string }
   link?: { href: string; label: string }
 }
 
@@ -40,6 +42,7 @@ export const projects: Project[] = [
     colors: ["#17274e", "#9cc9ff", "#e8f1ff"],
     room: "#9cc9ff",
     ink: "#17274e",
+    dark: { wall: "#0a112c", ink: "#9cc9ff" },
   },
   {
     slug: "floodsight",
@@ -59,6 +62,7 @@ export const projects: Project[] = [
     colors: ["#b5c5af", "#1e4637", "#d9e4b8"],
     room: "#1e4637",
     ink: "#d9e4b8",
+    dark: { wall: "#0c2018", ink: "#d9e4b8" },
   },
   {
     slug: "ims",
@@ -79,6 +83,7 @@ export const projects: Project[] = [
     colors: ["#ff744a", "#492420", "#ffcf9a"],
     room: "#ffcf9a",
     ink: "#492420",
+    dark: { wall: "#2c1210", ink: "#ffcf9a" },
     link: { href: "https://codeblooded-hackniche3.vercel.app/", label: "Open the live demo" },
   },
   {
@@ -100,6 +105,7 @@ export const projects: Project[] = [
     colors: ["#c1adf1", "#372464", "#ffe6ff"],
     room: "#372464",
     ink: "#ffe6ff",
+    dark: { wall: "#190e32", ink: "#ffe6ff" },
     link: { href: "https://github.com/Veer-Parikh/NexGate", label: "View source on GitHub" },
   },
   {
@@ -121,6 +127,7 @@ export const projects: Project[] = [
     colors: ["#e9c76e", "#543e22", "#fff0ab"],
     room: "#fff0ab",
     ink: "#543e22",
+    dark: { wall: "#2a1e0c", ink: "#fff0ab" },
     link: { href: "https://github.com/Veer-Parikh/Educare", label: "View source on GitHub" },
   },
   {
@@ -141,6 +148,7 @@ export const projects: Project[] = [
     colors: ["#952f54", "#ffb5be", "#ffe7df"],
     room: "#ffb5be",
     ink: "#7a1f41",
+    dark: { wall: "#330c1f", ink: "#ffb5be" },
     link: { href: "https://github.com/Veer-Parikh/MindLink", label: "View source on GitHub" },
   },
   {
@@ -161,6 +169,7 @@ export const projects: Project[] = [
     colors: ["#163b41", "#79dfc8", "#bcf5f1"],
     room: "#79dfc8",
     ink: "#163b41",
+    dark: { wall: "#071d21", ink: "#79dfc8" },
     link: { href: "https://github.com/Veer-Parikh/WebSec-Advisor", label: "View source on GitHub" },
   },
 ]

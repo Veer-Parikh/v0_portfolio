@@ -4,6 +4,8 @@ Approved by Veer on 2026-12-22, with one addition: "make it an out of the world 
 
 Hero changed on 2026-12-23. Veer wanted their name, who they are and what they do to stand out, in lettering with more style than a plain typeface.
 
+Dark mode added on 2026-12-24, because Veer asked for one.
+
 ## Intent
 
 Veer's site should read as one finished product. It is for recruiters and engineers deciding whether to interview Veer. Its one job: show the work, then make it easy to write to them.
@@ -41,19 +43,28 @@ Names are identical in the menu and the headings.
 
 ## Look
 
-| Token | Value | Use |
-|---|---|---|
-| ground | `#e6e9ed` | the room |
-| ink | `#17191e` | text, buttons |
-| soft | `#555b66` | secondary text |
-| line | `#c6cbd3` | rules |
-| night | `#08090b` | Contact only |
+| Token | Lights on | Lights off | Use |
+|---|---|---|---|
+| ground | `#e6e9ed` | `#14171d` | the room |
+| ink | `#17191e` | `#e6e9ed` | text, buttons |
+| soft | `#555b66` | `#a9afba` | secondary text |
+| line | `#c6cbd3` | `#373c47` | rules |
+| night | `#08090b` | the same | Contact only |
 
-All other colour comes from the discs (each project has a room colour and an ink taken from its sleeve) and the straps.
+All other colour comes from the discs (each project has a room colour and an ink taken from its sleeve) and the straps. With the lights off each project keeps its own colour, as a deep wall that the pointer's lamp brightens. Every room is in `lib/rooms.ts`. A test keeps words readable in all of them, and the page's colours the same as the room's.
 
 Type: Instrument Sans for everything, width 84% at display sizes. Instrument Serif only for project names, on screen and on the objects. Sentence case. No eyebrows, no section numbers, no arrows on links, no mono.
 
 The name in the hero is drawn, not typed (`lib/lettering.ts`). Each letter is one or two broad strokes with five grooves running along them, which catch light the way a disc's do. The page draws the strokes flat, and the room stands the same strokes up in the same place.
+
+## Dark mode
+
+It is the same room with its lights off, so it is a switch for the lights: a disc in the header, whose hole grows and slides aside until a crescent is left.
+
+- It follows the visitor's computer until they use the switch, and then remembers their choice. Choosing what the computer is set to anyway means following it again.
+- It is settled before the first paint, so that nobody sees a flash of the other one. Other open tabs follow.
+- Contact is night either way.
+- On paper the lights are on.
 
 ## Motion
 
@@ -69,6 +80,7 @@ Scroll drives the story; the pointer drives the light; touch and drag drive the 
 8. **Skill disc.** Six text rings turn at different speeds; pointing at a skill group lights its ring.
 9. **Through the hole.** The skill disc comes at the viewer until its centre hole swallows the screen, and beyond it is night.
 10. **Rings.** In Contact the disc has become a planet's rings. Copying the email sends a pulse of light through them.
+11. **Lights.** The change spreads from the switch across the room. Along its rippling edge the last of the light splits into a rainbow, and words turn as it reaches them. Flipped back halfway, it draws in again. The grooves in the name go dark, and then light runs through them once more. In Contact the rings answer with a pulse.
 
 ## Smoothness budget
 
@@ -82,7 +94,7 @@ Measured on Veer's own machine (Intel Iris Xe, 60 Hz, 1366x768):
 
 ## Without the 3D
 
-The served HTML holds all content in a normal readable layout with the name as line art and still images of the discs and passes. That is what people get with reduced motion, no JavaScript, no WebGL or data saver. The 3D layout is added on top, and removed again if it fails to start.
+The served HTML holds all content in a normal readable layout with the name as line art and still images of the discs and passes. The discs have a second set of pictures for dark mode. That is what people get with reduced motion, no JavaScript, no WebGL or data saver. The 3D layout is added on top, and removed again if it fails to start.
 
 ## Facts (confirmed by Veer)
 

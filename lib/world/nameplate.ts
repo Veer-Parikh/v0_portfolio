@@ -1,18 +1,21 @@
 import * as THREE from "three"
 import { at, EDGE, halfOf, slant, words, type Letter, type Stroke } from "../lettering"
+import { HOME } from "../rooms"
+import type { Theme } from "../theme"
 import type { Shadows } from "./ground"
 import { DISTANCE, TALL, type Flight, type View } from "./kit"
 import { grooved } from "./materials"
 import { chance, clamp, easeInOut, easeOutBack, smooth } from "./math"
+import type { Sweep } from "./sweep"
 
 /*
  * Veer's name, standing behind the shelf. The page has already drawn it flat, so the letters start
  * out as that drawing and turn solid. When the first disc drops into its case, light runs along
- * their grooves. They are real enough to be knocked: discs flying in rock the letters they pass,
- * and so does the pointer. Scrolling lays them down.
+ * their grooves, as it does again whenever the room's lights are turned on or off. They are real
+ * enough to be knocked: discs flying in rock the letters they pass, and so does the pointer.
+ * Scrolling lays them down.
  */
 
-const INK = "#17191e"
 const DEEP = 0.11
 const BEVEL = 0.01
 /** Where the front of the letters stands. */
@@ -140,6 +143,8 @@ type Now = {
   /** Where the pointer is, each way from -1 to 1, or null when it has been left alone. */
   pointer: THREE.Vector2 | null
   cases: readonly { discMove: Flight }[]
+  /** The room's lights, and the change from on to off while it crosses the screen. */
+  lights: Sweep<Theme>
 }
 type Spring = { at: number; speed: number }
 type Standing = {
@@ -167,13 +172,14 @@ function rock(s: Spring, dt: number) {
 
 export class Nameplate {
   readonly group = new THREE.Group()
-  private material = grooved(new THREE.Color(INK))
+  private material = grooved(HOME)
   private letters: Standing[] = []
   /** Seconds the name has been on show. */
   private seen = 0
-  /** How far the light has run, and how far it has to go until even its glow has died away. */
-  private run = 0
+  /** How far light has run with the room's lights on and off, and how far it has to go until even its glow has died away. */
+  private run = { light: 0, dark: 0 }
   private far = 0
+  private lights: Theme | null = null
   /** 1 when a project's page has sent the name off. Not known until the first frame. */
   private away: number | null = null
   /** Which side of the letters each disc was on. */
@@ -220,26 +226,35 @@ export class Nameplate {
   }
 
   /** Returns whether anything is still moving. */
-  update(dt: number, view: View, { unbox, home, pointer, cases }: Now) {
+  update(dt: number, view: View, { unbox, home, pointer, cases, lights }: Now) {
     const away = (this.away = this.away === null ? (home ? 0 : 1) : clamp(this.away + (home ? -dt / 0.9 : dt / 0.6)))
     const down = Math.max(smooth(0.02, 0.4, unbox), easeInOut(away))
     this.group.visible = down < 1
     const shown = home && down < 0.5
+    const { under, over, spread } = lights
+    if (over !== this.lights) {
+      this.lights = over
+      // Wherever this change has been, the grooves are dark until light runs along them again.
+      if (over !== under) this.run[over] = 0
+      for (const l of this.letters) l.struck = this.run[over] > l.start
+    }
     if (shown) {
       this.seen += dt
-      if (!cases.every((c) => c.discMove.flying)) this.run = Math.min(this.far, this.run + dt * LIGHT)
+      const running = spread > 0.9 ? over : under
+      if (!cases.every((c) => c.discMove.flying)) this.run[running] = Math.min(this.far, this.run[running] + dt * LIGHT)
     }
+    const run = this.run[over]
     this.material.uniforms.uSolid.value = smooth(0, 0.5, this.seen)
-    this.material.uniforms.uRun.value = this.run
+    this.material.uniforms.uRun.value.set(this.run.light, this.run.dark)
 
     const standing = down < 0.1
     this.pushed(cases, standing)
     this.brushed(dt, view, standing ? pointer : null)
-    let busy = away !== (home ? 0 : 1) || (shown && this.run < this.far)
+    let busy = away !== (home ? 0 : 1) || (shown && run < this.far)
     if (!this.group.visible) return busy
 
     for (const l of this.letters) {
-      if (this.run > l.start && !l.struck) {
+      if (run > l.start && !l.struck) {
         l.struck = true
         this.knock(l, 0.9, 0)
         l.spin.speed += 20

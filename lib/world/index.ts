@@ -2,10 +2,12 @@ import * as THREE from "three"
 import { glide } from "../glide"
 import { heading } from "../moves"
 import { projectBySlug, projects } from "../projects"
+import { HOME, NIGHT, page as plain, rooms, type Room } from "../rooms"
 import { CRAMPED, PORTRAIT } from "../screen"
 import { getStage, setStage, subscribe, type Stage } from "../stage"
+import { getTheme, showWith, tint, type Theme } from "../theme"
 import { Collection, sameMode, type Mode } from "./collection"
-import { Ground, Shadows, type Flood } from "./ground"
+import { Edge, Ground, Shadows, type Flood } from "./ground"
 import { DISTANCE, TALL, View } from "./kit"
 import { Letters } from "./letters"
 import { light, lightUp } from "./light"
@@ -17,17 +19,13 @@ import { Passes } from "./passes"
 import { URGENT } from "./press"
 import { Prints } from "./prints"
 import { SkillDisc } from "./record"
-import { Sweep } from "./sweep"
+import { reachedAt, Sweep } from "./sweep"
+import { Words } from "./words"
 
 /*
  * The room behind the page. One renderer for the whole visit: it is told which page is open and
  * reads the scroll position; everything else (what flies where, in what light) happens here.
  */
-
-const GROUND = "#e6e9ed"
-const INK = "#17191e"
-const NIGHT = "#08090b"
-const PALE = "#f3f4f6"
 
 export type World = { route(path: string): void; dispose(): void }
 type Go = (href: string, patch?: Partial<Stage>) => void
@@ -37,6 +35,9 @@ const placeOf = (path: string): Mode => {
   const index = slug ? projectBySlug(slug) : -1
   return path === "/" ? { kind: "home" } : index >= 0 ? { kind: "project", index } : { kind: "missing" }
 }
+
+/** The parts of the page that take the colours of the room they are in. */
+const HEADER = ":is(.site-header, .stops)"
 
 /** Give the browser a chance to paint and respond between pieces of heavy work. */
 const breathe = () => new Promise<void>((next) => setTimeout(next))
@@ -71,6 +72,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   lightUp()
   const ground = new Ground()
   const shadows = new Shadows()
+  const edge = new Edge()
   const collection = new Collection(prints)
   await breathe()
   const letters = new Letters()
@@ -79,7 +81,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   await breathe()
   const passes = new Passes(prints)
   const skill = new SkillDisc(prints)
-  scene.add(ground.mesh, shadows.mesh, letters.group, name.group, collection.group, passes.group, skill.mesh)
+  scene.add(ground.mesh, shadows.mesh, letters.group, name.group, collection.group, passes.group, skill.mesh, edge.mesh)
 
   const pace = new Pace()
   /** Pixels the screen has for each of the page's. It changes with zoom, and from screen to screen. */
@@ -117,7 +119,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   /** Draw as sharply as the screen can show and this computer can keep up with. */
   function sharpen() {
     const density = pace.density(ratio)
-    ground.resize(view, density)
+    light.uScreen.value.set(view.w, view.h, density)
     // Setting the size empties the picture and makes a new one, so only when it has changed.
     renderer.getSize(drawn)
     if (drawn.x === view.w && drawn.y === view.h && renderer.getPixelRatio() === density) return
@@ -159,13 +161,18 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   let night = 0
   /** How far a project's colour covers the home page's, and where it spreads from. */
   const wipe = { x: 0, y: 0, v: 0, to: 0 }
-  const sweep = new Sweep(GROUND)
+  const sweep = new Sweep(HOME)
+  /** The lights, and where a change of them spreads from: the switch. */
+  const lights = new Sweep<Theme>(getTheme(), 0)
+  const lit = { x: 0, y: 0 }
+  const words = new Words()
   const lamp = new THREE.Vector2(-0.35, 0.35)
   const aim = new THREE.Vector2(-0.35, 0.35)
   let steered = -10
   /** How far the reader's own viewpoint follows the pointer: not at all when it has been left alone. */
   let sideways = 0
-  let tone = ""
+  /** The room the header has been dressed for, or null when it has to be done again. */
+  let worn: Room | null = null
 
   const reach = (f: { x: number; y: number }) =>
     Math.hypot(Math.max(f.x, view.w - f.x), Math.max(f.y, view.h - f.y)) + 30
@@ -185,7 +192,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       }
       wipe.to = 0
     } else {
-      const room = next.kind === "project" ? projects[next.index].room : GROUND
+      const room = next.kind === "project" ? rooms[next.index] : HOME
       if (wipe.v <= 0) {
         const c = collection.subject
         const from = score.unbox >= 0.95 ? c.disc.position : c.move.pose.p
@@ -197,14 +204,14 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     wake()
   }
 
-  const mixed = new THREE.Color()
+  const mixed = { light: new THREE.Color(), dark: new THREE.Color() }
   const second = new THREE.Color()
   const third = new THREE.Color()
   /** Colour of the home page's room for the current scroll position. */
   function homeRoom(s: Score) {
     const n = projects.length
-    let a = GROUND
-    let b = GROUND
+    let a = HOME
+    let b = HOME
     let t = 0
     const f: Flood = { x: view.w * 0.66, y: view.h * 0.5, r: 0 }
     const follow = (i: number) => {
@@ -214,52 +221,84 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     }
     if (s.about.through >= 0.985) a = b = NIGHT
     else if (s.exit > 0) {
-      a = projects[n - 1].room
+      a = rooms[n - 1]
       t = smooth(0.12, 0.9, s.exit)
       f.x = view.w * 1.15
       f.y = view.h * 0.55
     } else if (s.unbox < 1) {
-      b = projects[0].room
+      b = rooms[0]
       t = smooth(0.62, 1, s.unbox)
       follow(0)
     } else {
       const i = Math.min(n - 2, Math.floor(s.station))
-      a = projects[i].room
-      b = projects[i + 1].room
+      a = rooms[i]
+      b = rooms[i + 1]
       t = smooth(0.3, 0.84, s.station - i)
       follow(i + 1)
     }
     f.r = t <= 0 ? 0 : t >= 1 ? reach(f) * 1.2 : t ** 1.5 * reach(f)
     ground.home(a, b, f)
-    mixed.set(a).lerp(second.set(b), t)
-    return { room: t > 0.5 ? b : a, dark: a === NIGHT }
+    for (const k of ["light", "dark"] as const) mixed[k].set(a[k].wall).lerp(second.set(b[k].wall), t)
+    return { room: t > 0.5 ? b : a, night: a === NIGHT }
   }
 
   /** The header, and the browser's own bars, take the colour of the room they are in. */
-  function dress(room: string) {
-    if (room === tone) return
-    tone = room
-    const p = projects.find((q) => q.room === room)
-    const fg = p ? p.ink : room === NIGHT ? PALE : INK
-    for (const el of document.querySelectorAll<HTMLElement>(".site-header, .stops")) {
-      el.style.setProperty("--fg", fg)
-      el.style.setProperty("--bg", room)
+  function dress(room: Room) {
+    if (room === worn) return
+    worn = room
+    const paint = (theme: Theme) => {
+      for (const el of document.querySelectorAll<HTMLElement>(HEADER)) {
+        el.style.setProperty("--fg", room[theme].ink)
+        el.style.setProperty("--bg", room[theme].wall)
+      }
     }
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", room)
-    root.style.backgroundColor = room
-    root.style.scrollbarColor = `color-mix(in srgb, ${fg} 45%, ${room}) ${room}`
+    // In the middle of a change of lights, its words still have to turn, but between this room's colours.
+    const { under, over, spread } = lights
+    if (spread < 1) words.turn(`${HEADER}, ${HEADER} *`, () => paint(under), () => paint(over))
+    paint(getTheme())
+    const { wall, ink } = room[getTheme()]
+    tint(wall)
+    root.style.backgroundColor = wall
+    root.style.scrollbarColor = `color-mix(in srgb, ${ink} 45%, ${wall}) ${wall}`
   }
   /** Give the page back as it was, readable without the room. */
   function undress() {
     page.release()
-    tone = ""
-    for (const el of document.querySelectorAll<HTMLElement>(".site-header, .stops")) {
+    words.done()
+    lights.set(getTheme())
+    worn = null
+    for (const el of document.querySelectorAll<HTMLElement>(HEADER)) {
       el.style.removeProperty("--fg")
       el.style.removeProperty("--bg")
     }
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GROUND)
+    tint(plain[getTheme()].ground)
     root.style.backgroundColor = root.style.scrollbarColor = ""
     delete root.dataset.scene
+  }
+  /** Someone has flipped the switch: the change spreads from there, over the room and the page together. */
+  function relight(change: () => void) {
+    if (!started || !fits) {
+      lights.set(getTheme())
+      return change()
+    }
+    const turn = () => {
+      const room = worn
+      worn = null
+      change()
+      if (room) dress(room)
+    }
+    // Flipped back already: what is on its way returns, and takes the words along.
+    if (lights.spread < 1) turn()
+    else {
+      const { left, top, width, height } = document.querySelector(".lights")!.getBoundingClientRect()
+      Object.assign(lit, { x: left + width / 2, y: top + height / 2 })
+      words.begin(lit, reach(lit))
+      words.turn("body *", () => {}, turn)
+    }
+    lights.to(getTheme(), 1)
+    // Contact looks the same in either light, so its rings answer instead.
+    if (worn === NIGHT) skill.pulse()
+    wake()
   }
 
   // ---------- Loop -----------------------------------------------------------------------
@@ -323,8 +362,9 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
 
     const past = home && score.exit >= 1
     let busy = collection.update(dt, view, score, lamp, past)
+    if (lights.update(dt)) busy = true
     letters.update(view, score, collection.stage, home && !past, dt)
-    if (name.update(dt, view, { unbox: score.unbox, home, pointer: led ? aim : null, cases: collection.cases })) busy = true
+    if (name.update(dt, view, { unbox: score.unbox, home, pointer: led ? aim : null, cases: collection.cases, lights })) busy = true
     const s = home ? score : null
     if (passes.update(dt, { enter: s?.enter ?? 0, leave: s?.leave ?? 0, role: score.role }, lamp, sway)) busy = true
     if (stage.pulse !== pulses) {
@@ -353,15 +393,26 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     const swap = { x: side > 0 ? view.w * 1.1 : -view.w * 0.1, y: view.h * 0.5, r: 0 }
     swap.r = spread >= 1 ? 1e5 : spread * reach(swap)
     ground.page(under, over, swap)
-    second.set(under).lerp(third.set(over), spread)
-    light.uRoom.value.copy(mixed).lerp(second, e)
-    const dark = at.dark && wipe.v < 0.5
-    night = damp(night, dark ? 1 : 0, dark ? 7 : 9, dt)
+    ;(["light", "dark"] as const).forEach((k, i) => {
+      second.set(under[k].wall).lerp(third.set(over[k].wall), spread)
+      light.uRooms.value[i].copy(mixed[k]).lerp(second, e)
+    })
+    const outside = at.night && wipe.v < 0.5
+    night = damp(night, outside ? 1 : 0, outside ? 7 : 9, dt)
     light.uNight.value = night
     dress(wipe.v > 0.5 ? (spread > 0.5 ? over : under) : at.room)
-    ground.spot((lamp.x * 0.5 + 0.5) * view.w, (0.5 - lamp.y * 0.5) * view.h, view.h * 0.62, time, smooth(0.6, 1, night) * smooth(0, 0.5, score.contact))
+    ground.spot((lamp.x * 0.5 + 0.5) * view.w, (0.5 - lamp.y * 0.5) * view.h, view.h * 0.62, smooth(0.6, 1, night) * smooth(0, 0.5, score.contact))
 
-    if (Math.abs(aim.x - lamp.x) + Math.abs(aim.y - lamp.y) > 0.004 || Math.abs(sway) > 0.01 || Math.abs(night - (dark ? 1 : 0)) > 0.004) busy = true
+    // Light.
+    const turned = lights.spread
+    light.uDusk.value = (turned < 1 ? lights.under : lights.over) === "dark" ? 1 : 0
+    light.uChange.value.set(lit.x, lit.y, turned < 1 ? turned * reach(lit) : 0)
+    light.uTime.value = time
+    edge.update()
+    if (turned < 1) words.at(reachedAt(turned))
+    else words.done()
+
+    if (Math.abs(aim.x - lamp.x) + Math.abs(aim.y - lamp.y) > 0.004 || Math.abs(sway) > 0.01 || Math.abs(night - (outside ? 1 : 0)) > 0.004) busy = true
     renderer.render(scene, camera)
 
     // A still room needs no more frames until something happens.
@@ -563,7 +614,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       resize()
       if (place.kind === "home") score = page.read(scrollY, view)
       enter(destination())
-      tone = ""
+      worn = null
       wake()
     },
     dispose() {
@@ -572,6 +623,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       listeners.abort()
       watcher.disconnect()
       unsubscribe()
+      showAsBefore()
       glide.stop()
       undress()
       root.classList.remove("named")
@@ -608,6 +660,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   }
 
   const unsubscribe = subscribe(wake)
+  const showAsBefore = showWith(relight)
   const outgrown = () => cramped.matches === fits || canvas.clientWidth !== view.w || canvas.clientHeight !== view.h
   const watcher = new ResizeObserver(() => {
     if (!outgrown()) return

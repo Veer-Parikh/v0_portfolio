@@ -8,6 +8,7 @@ import { glide } from "@/lib/glide"
 import { stay } from "@/lib/moves"
 import { useGo } from "@/lib/navigate"
 import { getStage, useStage } from "@/lib/stage"
+import Lights from "./lights"
 
 const sections = [
   ["work", "Work"],
@@ -52,6 +53,7 @@ export default function SiteHeader() {
         {links}
         {resume}
       </nav>
+      <Lights />
       <details className="site-menu" ref={menu}>
         <summary>Menu</summary>
         <nav aria-label="Main">

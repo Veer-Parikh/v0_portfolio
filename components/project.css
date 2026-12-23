@@ -1,3 +1,7 @@
+.painted {
+  --room: light-dark(var(--wall-light), var(--wall-dark));
+  --room-ink: light-dark(var(--ink-light), var(--ink-dark));
+}
 .project {
   --fg: var(--room-ink, var(--ink));
   --bg: var(--room, var(--ground));

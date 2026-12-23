@@ -1,5 +1,6 @@
 import * as THREE from "three"
 import { projects } from "../projects"
+import { rooms } from "../rooms"
 import type { Collection, WorkScore } from "./collection"
 import { GLYPHS, LINES } from "./glyphs"
 import type { Shadows } from "./ground"
@@ -44,8 +45,8 @@ export class Letters {
 
   constructor() {
     const shapes = new Map<string, THREE.BufferGeometry>()
-    for (const p of projects) {
-      const material = enamel(new THREE.Color(p.ink))
+    projects.forEach((p, i) => {
+      const material = enamel(rooms[i])
       const group = new THREE.Group()
       const letters: Letter[] = []
       p.lines.forEach((line, row) => {
@@ -61,7 +62,7 @@ export class Letters {
       group.visible = false
       this.group.add(group)
       this.names.push({ group, letters, material, rows: p.lines.length, tail: /[gjpqy]/.test(p.lines.at(-1)!) ? 0.2 : 0, width: Math.max(...p.lines.map((l) => LINES[l].width)) / 720 })
-    }
+    })
   }
 
   update(view: View, score: WorkScore, stage: Collection["stage"], home: boolean, dt: number) {

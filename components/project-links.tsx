@@ -49,7 +49,7 @@ export function Names() {
           key={p.slug}
           index={i}
           data-on={hover === i || undefined}
-          style={{ "--disc": p.colors[0] } as React.CSSProperties}
+          style={{ "--disc-light": p.colors[0], "--disc-dark": p.dark.ink } as React.CSSProperties}
           onPointerEnter={() => setStage({ hover: i })}
           onPointerLeave={() => setStage({ hover: null })}
           onFocus={() => setStage({ hover: i })}

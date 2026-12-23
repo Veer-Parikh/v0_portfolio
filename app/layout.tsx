@@ -5,7 +5,9 @@ import SiteHeader from "@/components/site-header"
 import World from "@/components/world"
 import { contact, job, site } from "@/lib/content"
 import { sans, serif } from "@/lib/fonts"
+import { page } from "@/lib/rooms"
 import { CRAMPED, PORTRAIT, SHORT } from "@/lib/screen"
+import { chooseTheme } from "@/lib/theme"
 import "./globals.css"
 import "@/components/site-header.css"
 import "@/components/work.css"
@@ -44,7 +46,10 @@ export const metadata: Metadata = {
 
 // The colour scheme is set in globals.css. As a tag, it would restyle every element on each change of page.
 export const viewport: Viewport = {
-  themeColor: "#e6e9ed",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: page.light.ground },
+    { media: "(prefers-color-scheme: dark)", color: page.dark.ground },
+  ],
 }
 
 const person = {
@@ -82,7 +87,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={`${sans.variable} ${serif.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: chooseLayout }} />
+        <script dangerouslySetInnerHTML={{ __html: `${chooseTheme};${chooseLayout}` }} />
       </head>
       <body>
         <a className="skip" href="#main">
