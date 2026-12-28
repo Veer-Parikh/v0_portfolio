@@ -1,6 +1,7 @@
 import * as THREE from "three"
 import { glide } from "../glide"
 import { heading } from "../moves"
+import { announce, opening } from "../opening"
 import { projectBySlug, projects } from "../projects"
 import { HOME, NIGHT, page as plain, rooms, type Room } from "../rooms"
 import { CRAMPED, PORTRAIT } from "../screen"
@@ -13,6 +14,7 @@ import { Letters } from "./letters"
 import { light, lightUp } from "./light"
 import { clamp, damp, dwell, easeInOut, shorter, smooth } from "./math"
 import { gapUnder, Nameplate } from "./nameplate"
+import { perform } from "./opening"
 import { Pace } from "./pace"
 import { Page, startScore, type Score } from "./page"
 import { Passes } from "./passes"
@@ -64,10 +66,11 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
 
   const start = placeOf(location.pathname)
   const prints = new Prints(renderer)
-  prints.start({ small: touch, first: start.kind === "project" ? start.index : null }, () => wake())
+  prints.start({ small: touch, first: start.kind === "project" ? start.index : null, opening }, () => wake())
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera((2 * Math.atan(TALL / 2 / DISTANCE) * 180) / Math.PI, 1, 0.1, 90)
   const view = new View()
+  announce()
   const page = new Page()
   lightUp()
   const ground = new Ground()
@@ -81,7 +84,10 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   await breathe()
   const passes = new Passes(prints)
   const skill = new SkillDisc(prints)
-  scene.add(ground.mesh, shadows.mesh, letters.group, name.group, collection.group, passes.group, skill.mesh, edge.mesh)
+  await breathe()
+  const act = perform(opening, prints)
+  scene.add(act.group, ground.mesh, shadows.mesh, letters.group, name.group, collection.group, passes.group, skill.mesh, edge.mesh)
+  const scenes = act.inside ? [scene, act.inside] : [scene]
 
   const pace = new Pace()
   /** Pixels the screen has for each of the page's. It changes with zoom, and from screen to screen. */
@@ -143,7 +149,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     const [top, bottom] = [view.y(page.gap.top), view.y(page.gap.bottom)]
     collection.fit(view, view.tall ? top : gapUnder(top, bottom), bottom, view.y(page.tour.top), view.y(page.tour.bottom))
     passes.fit(view, page.tour.top, view.y(page.rack))
-    name.fit(view, page.name)
+    name.fit(view, page.name, page.titled)
     wake()
   }
 
@@ -154,7 +160,9 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   let place: Mode = mode
   let score: Score = startScore()
   let time = 0
-  let homeScroll = 0
+  /** Where the reader was on the home page, if they have been there. */
+  let homeScroll: number | null = null
+  const shelfAt = () => (document.getElementById("work")?.getBoundingClientRect().top ?? 0) + scrollY
   let sway = 0
   let lastY = scrollY
   let pulses = getStage().pulse
@@ -171,6 +179,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   let steered = -10
   /** How far the reader's own viewpoint follows the pointer: not at all when it has been left alone. */
   let sideways = 0
+  /** The name was lit when the reader turned back into the opening, so it is not put out in front of them. */
+  let kept = false
   /** The room the header has been dressed for, or null when it has to be done again. */
   let worn: Room | null = null
 
@@ -353,6 +363,16 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     camera.position.set(lamp.x * 0.24 * sideways, lamp.y * 0.13 * sideways, DISTANCE)
     camera.lookAt(0, 0, 0)
 
+    // The shelf waits for the opening to end, and leaves again if the reader goes back into it.
+    const playing = home && score.opening < 1
+    if (home && playing !== collection.waiting) {
+      if (playing) collection.depart()
+      else if (score.unbox < 0.4) collection.arrive()
+      else collection.settle()
+    }
+    if (!playing) kept = true
+    else if (score.opening < 0.88) kept = false
+
     collection.lift = home ? 0 : page.depth(y) / view.unit
     if (stage.layout !== collection.layout) collection.arrange(stage.layout)
     if (home && collection.mode.kind === "home" && !pointed) {
@@ -364,7 +384,14 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     let busy = collection.update(dt, view, score, lamp, past)
     if (lights.update(dt)) busy = true
     letters.update(view, score, collection.stage, home && !past, dt)
-    if (name.update(dt, view, { unbox: score.unbox, home, pointer: led ? aim : null, cases: collection.cases, lights })) busy = true
+    act.group.visible = playing
+    if (playing) {
+      act.update({ dt, time, p: score.opening, view, camera, lamp, hand: led, title: name.title, hole: name.hole })
+      act.part.dark = score.opening >= 0.5 && !kept
+      if (here) page.label(act.labels)
+      busy = true
+    }
+    if (name.update(dt, view, { unbox: score.unbox, home, pointer: led ? aim : null, cases: collection.cases, lights, part: playing ? act.part : undefined })) busy = true
     const s = home ? score : null
     if (passes.update(dt, { enter: s?.enter ?? 0, leave: s?.leave ?? 0, role: score.role }, lamp, sway)) busy = true
     if (stage.pulse !== pulses) {
@@ -378,6 +405,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     if (home && !past) letters.shadows(shadows, view, score)
     name.shadows(shadows, view)
     passes.shadows(shadows, lamp)
+    if (playing) act.shadows?.(shadows)
     shadows.end()
 
     // Colour.
@@ -400,7 +428,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     const outside = at.night && wipe.v < 0.5
     night = damp(night, outside ? 1 : 0, outside ? 7 : 9, dt)
     light.uNight.value = night
-    dress(wipe.v > 0.5 ? (spread > 0.5 ? over : under) : at.room)
+    dress(wipe.v > 0.5 ? (spread > 0.5 ? over : under) : playing && act.night ? NIGHT : at.room)
     ground.spot((lamp.x * 0.5 + 0.5) * view.w, (0.5 - lamp.y * 0.5) * view.h, view.h * 0.62, smooth(0.6, 1, night) * smooth(0, 0.5, score.contact))
 
     // Light.
@@ -413,7 +441,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     else words.done()
 
     if (Math.abs(aim.x - lamp.x) + Math.abs(aim.y - lamp.y) > 0.004 || Math.abs(sway) > 0.01 || Math.abs(night - (outside ? 1 : 0)) > 0.004) busy = true
-    renderer.render(scene, camera)
+    if (playing && act.render) act.render(renderer, scene, camera)
+    else renderer.render(scene, camera)
 
     // A still room needs no more frames until something happens.
     quiet = busy ? 0 : quiet + 1
@@ -462,6 +491,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   function under(kind: string, e: PointerEvent) {
     const ray = rayAt(e)
     if (kind === "work") {
+      if (score.opening < 1) return { type: "opening" as const }
       if (score.unbox < 0.03) return { type: "case" as const, j: collection.pick(ray) }
       if (score.unbox >= 1 && score.exit === 0) {
         const i = Math.round(score.station)
@@ -510,7 +540,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
         h.el.style.cursor = "grabbing"
       }
       if (h.moved) {
-        if (h.kind === "work" && score.unbox < 0.03) {
+        if (h.kind === "work" && score.opening < 1) act.drag?.(dx, seconds)
+        else if (h.kind === "work" && score.unbox < 0.03) {
           const slots = collection.drag(dx, view)
           h.speed = damp(h.speed, slots / seconds, 18, seconds)
         } else if (h.kind === "case") {
@@ -537,7 +568,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     else if (pointed) point(null)
     const hot =
       (hit?.type === "case" && hit.j !== null) || hit?.type === "tour" || (hit?.type === "pass" && hit.hit) || (hit?.type === "shown" && hit.on)
-    el.style.cursor = hot ? "pointer" : el.dataset.surface === "work" && score.unbox < 0.03 ? "grab" : ""
+    el.style.cursor = hot ? "pointer" : el.dataset.surface === "work" && score.unbox < 0.03 && (score.opening === 1 || act.drag) ? "grab" : ""
   }
   const onUp = (e: PointerEvent) => {
     if (!hold || hold.id !== e.pointerId) return
@@ -559,7 +590,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       point(null)
       enter({ kind: "project", index }, hit.j)
       go(`/work/${projects[index].slug}`, { opening: index, hover: null })
-    } else if (hit?.type === "case") name.tap(rayAt(e))
+    } else if (hit?.type === "case" || hit?.type === "opening") name.tap(rayAt(e))
     else if (hit?.type === "tour") go(`/work/${projects[hit.i].slug}`, { opening: hit.i })
     else if (hit?.type === "pass" && hit.hit) {
       if (hit.hit.i === score.role) passes.flip(hit.hit.i)
@@ -608,7 +639,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       setStage({ hover: null })
       hovered = null
       pointed = false
-      if (place.kind === "home" && getStage().returning) scrollTo(0, homeScroll)
+      // Someone who came straight to a project goes back to the shelf, not to what comes before it.
+      if (place.kind === "home" && getStage().returning) scrollTo(0, homeScroll ?? shelfAt())
       glide.settle()
       lastY = scrollY
       resize()
@@ -629,11 +661,12 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       root.classList.remove("named")
       setStage({ live: false })
       prints.dispose()
-      scene.traverse((o) => {
-        if (!(o instanceof THREE.Mesh)) return
-        o.geometry.dispose()
-        ;(o.material as THREE.Material).dispose()
-      })
+      for (const s of scenes)
+        s.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return
+          o.geometry.dispose()
+          ;(o.material as THREE.Material).dispose()
+        })
       light.uStudio.value?.dispose()
       light.uSpectrum.value?.dispose()
       renderer.dispose()
@@ -671,16 +704,18 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
 
   api.route(location.pathname)
   // Shaders are prepared while the first pictures are being painted.
-  await Promise.all([renderer.compileAsync(scene, camera), prints.first(start.kind === "home" ? URGENT.home : URGENT.project)])
+  await Promise.all([...scenes.map((s) => renderer.compileAsync(s, camera)), prints.first(start.kind === "home" ? URGENT.home : URGENT.project)])
   while (prints.upload()) await breathe()
   // Draw every object once, tiny and unseen, so nothing has to be prepared mid-animation.
   const hidden: THREE.Object3D[] = []
-  scene.traverse((o) => {
-    if (!o.visible) hidden.push(o)
-    o.visible = true
-  })
   renderer.setSize(8, 8, false)
-  renderer.render(scene, camera)
+  for (const s of scenes) {
+    s.traverse((o) => {
+      if (!o.visible) hidden.push(o)
+      o.visible = true
+    })
+    renderer.render(s, camera)
+  }
   for (const o of hidden) o.visible = false
   await caughtUp()
   if (gone()) {
@@ -706,7 +741,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   watcher.observe(canvas)
   if (fits) {
     // The opening frame is drawn and waited for before anything moves, so the arrival starts smoothly.
-    if (mode.kind === "home" && score.unbox <= 0) collection.arrive()
+    if (mode.kind === "home" && score.opening < 1) collection.waiting = true
+    else if (mode.kind === "home" && score.unbox <= 0) collection.arrive()
     setStage({ live: true })
     frame(performance.now())
     show()

@@ -81,7 +81,7 @@ export class Prints {
     const t = new THREE.Texture(bitmap as unknown as HTMLImageElement)
     t.flipY = false
     t.anisotropy = 8
-    if (name === "rings") t.format = THREE.RedFormat
+    if (name === "rings" || name.startsWith("fact/")) t.format = THREE.RedFormat
     else t.colorSpace = THREE.SRGBColorSpace
     if (name === "rings" || name === "straps") t.wrapS = THREE.RepeatWrapping
     t.needsUpdate = true

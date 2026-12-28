@@ -19,7 +19,7 @@ import type { Sweep } from "./sweep"
 const DEEP = 0.11
 const BEVEL = 0.01
 /** Where the front of the letters stands. */
-const BACK = -1.65
+export const BACK = -1.65
 /** Most a turn bends between one slice of a stroke and the next. */
 const FINE = 0.08
 /** Letter heights a second. */
@@ -136,6 +136,20 @@ export function solid(l: Letter) {
 
 /** Where the page has drawn a word, in CSS pixels. Its height is that of a capital letter. */
 export type Box = { left: number; bottom: number; height: number }
+/** What the opening has the name do. */
+export type Part = {
+  /** It is alone in the room, on the title, rather than behind the shelf. */
+  title: boolean
+  /** How far its letters have been laid down. */
+  fall: number
+  /** Everything to the left of here has crumbled away. */
+  crumbled: number
+  /** No light has run along its grooves yet, and none does. */
+  dark: boolean
+  /** Hold still: something is about to go through the dot of the i. */
+  calm: boolean
+}
+const NONE: Part = { title: false, fall: 0, crumbled: -1e3, dark: false, calm: false }
 type Now = {
   unbox: number
   /** The home page is on show. */
@@ -145,6 +159,7 @@ type Now = {
   cases: readonly { discMove: Flight }[]
   /** The room's lights, and the change from on to off while it crosses the screen. */
   lights: Sweep<Theme>
+  part?: Part
 }
 type Spring = { at: number; speed: number }
 type Standing = {
@@ -182,9 +197,14 @@ export class Nameplate {
   private lights: Theme | null = null
   /** 1 when a project's page has sent the name off. Not known until the first frame. */
   private away: number | null = null
+  /** In an opening: how far up the letters are, and from where on the name has not crumbled yet. */
+  private there: { up: number; from: number } | null = null
   /** Which side of the letters each disc was on. */
   private was: number[] = []
   private pointer: { x: number; y: number } | null = null
+  /** Where each word stands, and how big it is: behind the shelf, and on the title. */
+  private places: Record<"shelf" | "title", { x: number; y: number; size: number }[]> = { shelf: [], title: [] }
+  private on: "shelf" | "title" = "shelf"
 
   constructor() {
     const count = words.reduce((n, w) => n + w.letters.length, 0)
@@ -215,22 +235,49 @@ export class Nameplate {
     this.far += 2.5
   }
 
-  /** Stand each word exactly where the page has drawn it. */
-  fit(view: View, boxes: Box[]) {
+  /** Stand each word exactly where the page has drawn it, behind the shelf and on the title. */
+  fit(view: View, shelf: Box[], title = shelf) {
     const near = DISTANCE / (DISTANCE - BACK)
-    boxes.forEach(({ left, bottom, height }, i) => {
+    const place = ({ left, bottom, height }: Box) => ({ x: view.x(left) / near, y: view.y(bottom) / near, size: height / view.unit / near })
+    this.places = { shelf: shelf.map(place), title: title.map(place) }
+    this.stand()
+  }
+  private stand() {
+    this.places[this.on].forEach(({ x, y, size }, i) => {
       const word = this.group.children[i]
-      word.position.set(view.x(left) / near, view.y(bottom) / near, BACK)
-      word.scale.setScalar(height / view.unit / near)
+      word.position.set(x, y, BACK)
+      word.scale.setScalar(size)
     })
+  }
+  /** The letters on the title, for what they turn into. */
+  get title() {
+    return this.places.title
+  }
+  /** The middle of the hole in the dot of the i on the title, and its radius. */
+  get hole() {
+    for (const [i, w] of words.entries())
+      for (const { x, dot } of w.letters) {
+        const at = this.places.title[i]
+        if (dot && at) return { x: at.x + (x + dot.x) * at.size, y: at.y + dot.y * at.size, r: (dot.stroke.steps[0].radius - halfOf(dot.stroke)) * at.size }
+      }
+    return { x: 0, y: 0, r: 0.03 }
   }
 
   /** Returns whether anything is still moving. */
-  update(dt: number, view: View, { unbox, home, pointer, cases, lights }: Now) {
+  update(dt: number, view: View, { unbox, home, pointer, cases, lights, part = NONE }: Now) {
+    const on = part.title ? "title" : "shelf"
+    if (on !== this.on) {
+      this.on = on
+      this.stand()
+    }
     const away = (this.away = this.away === null ? (home ? 0 : 1) : clamp(this.away + (home ? -dt / 0.9 : dt / 0.6)))
-    const down = Math.max(smooth(0.02, 0.4, unbox), easeInOut(away))
-    this.group.visible = down < 1
-    const shown = home && down < 0.5
+    const down = Math.max(smooth(0.02, 0.4, unbox), easeInOut(away), part.fall)
+    this.group.visible = down < 1 && part.crumbled < view.half * 1.5
+    const shown = home && down < 0.5 && !part.dark
+    if (part.dark && this.run.light + this.run.dark > 0) {
+      this.run = { light: 0, dark: 0 }
+      for (const l of this.letters) l.struck = false
+    }
     const { under, over, spread } = lights
     if (over !== this.lights) {
       this.lights = over
@@ -246,10 +293,12 @@ export class Nameplate {
     const run = this.run[over]
     this.material.uniforms.uSolid.value = smooth(0, 0.5, this.seen)
     this.material.uniforms.uRun.value.set(this.run.light, this.run.dark)
+    this.material.uniforms.uCrumbled.value = part.crumbled
+    this.there = part === NONE ? null : { up: 1 - part.fall, from: part.crumbled }
 
     const standing = down < 0.1
     this.pushed(cases, standing)
-    this.brushed(dt, view, standing ? pointer : null)
+    this.brushed(dt, view, standing && !part.calm ? pointer : null)
     let busy = away !== (home ? 0 : 1) || (shown && run < this.far)
     if (!this.group.visible) return busy
 
@@ -270,7 +319,8 @@ export class Nameplate {
       l.mesh.visible = t < 0.997
       if (l.dot) {
         // Turns like a coin, and comes to rest with either face to the front.
-        l.spin.speed += (-Math.sin(l.spin.at * 2) * 30 - l.spin.speed * 3) * dt
+        const [pull, drag] = part.calm ? [160, 16] : [30, 3]
+        l.spin.speed += (-Math.sin(l.spin.at * 2) * pull - l.spin.speed * drag) * dt
         l.spin.at += l.spin.speed * dt
         l.dot.rotation.y = l.spin.at
         if (Math.abs(l.spin.speed) + Math.abs(Math.sin(l.spin.at)) > 0.02) busy = true
@@ -344,7 +394,11 @@ export class Nameplate {
       // How deep the shadow looks, in pixels. With the floor level with the eye it is only a line.
       const deep = Math.abs(view.py(p.y, p.z - 0.8) - view.py(p.y, p.z + 0.6))
       const strength = 0.26 * smooth(3, 12, deep) * (1 - (this.away ?? 0))
-      if (strength) s.floor(p.x + wide / 2, p.y - 0.01, p.z - 0.1, wide * 0.6, 0.7, strength)
+      // In an opening, only what is standing there has one.
+      const { up, from } = this.there ?? { up: 1, from: p.x }
+      const left = clamp(from, p.x, p.x + wide)
+      const some = strength * smooth(0.35, 1, up)
+      if (some && left < p.x + wide) s.floor((left + p.x + wide) / 2, p.y - 0.01, p.z - 0.1, (p.x + wide - left) * 0.6, 0.7, some)
     })
   }
 }

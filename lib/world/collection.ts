@@ -144,6 +144,8 @@ export class Collection {
   lift = 0
   /** The disc has been taken out of its opened case to look at the back. */
   out = false
+  /** The shelf waits off stage, with its discs far away, until the opening has played. */
+  waiting = false
 
   private offset = 3
   private glide = 0
@@ -280,22 +282,34 @@ export class Collection {
     })
   }
 
+  /** Where a case waits, under the floor. */
+  private below(j: number, out: Pose) {
+    out.p.set(this.slot(j) * 1.3, this.base - 4.6, -1.5)
+    turn(out.q, 0.5, Math.PI / 2, 0)
+    out.s = this.scale
+    return out
+  }
+  /** Where a disc waits, too far away to see. */
+  private afar(j: number, out: Pose) {
+    const a = j * 2.39996
+    out.p.set(Math.cos(a) * 2.5, Math.sin(a) * 2.5, -70 - chance(j) * 16)
+    turn(out.q, chance(j + 3) * 6, chance(j + 5) * 6, 0)
+    out.s = this.scale
+    return out
+  }
+
   /** First appearance: discs burst out of the distance, sweep past and drop into their cases. */
   arrive() {
+    this.waiting = false
+    // Nothing else moves by this clock until the discs are here, so every arrival is the same.
+    this.clock = 0
     this.cases.forEach((c, j) => {
-      const slot = this.slot(j)
-      const k = Math.abs(slot)
+      const k = Math.abs(this.slot(j))
       const from = newPose()
-      from.p.set(slot * 1.3, this.base - 4.6, -1.5)
-      turn(from.q, 0.5, Math.PI / 2, 0)
-      from.s = this.scale
-      c.move.enter(from, { seconds: 0.9, delay: 0.15 + k * 0.05, ease: easeOut })
+      c.move.enter(this.below(j, from), { seconds: 0.9, delay: 0.15 + k * 0.05, ease: easeOut })
       const a = j * 2.39996
       const seconds = 1.45 + k * 0.075
-      from.p.set(Math.cos(a) * 2.5, Math.sin(a) * 2.5, -70 - chance(j) * 16)
-      turn(from.q, chance(j + 3) * 6, chance(j + 5) * 6, 0)
-      from.s = this.scale
-      c.discMove.enter(from, {
+      c.discMove.enter(this.afar(j, from), {
         seconds,
         swirl: 1.7,
         arc: [Math.cos(a + 0.8) * 2.3, Math.sin(a + 0.8) * 1.5 + 0.7, 24],
@@ -307,11 +321,34 @@ export class Collection {
     })
   }
 
+  /** Back to where they came from: the discs into the distance, and the cases through the floor. */
+  depart() {
+    this.waiting = true
+    this.hover = null
+    this.glide = 0
+    this.cases.forEach((c, j) => {
+      const k = Math.abs(this.slot(j))
+      c.above = 0
+      c.dropAt = -1
+      c.move.start({ seconds: 0.6, delay: 0.12 + k * 0.015, ease: easeIn })
+      c.discMove.start({ seconds: 0.75, delay: k * 0.015, swirl: -1.7, ease: easeIn })
+    })
+  }
+  /** Be on the shelf already, for a visit that starts further down. */
+  settle() {
+    this.waiting = false
+    this.cases.forEach((c) => {
+      c.move.settle()
+      c.discMove.settle()
+    })
+  }
+
   /** Change what the collection is doing. Everything flies from where it is. */
   go(next: Mode, score: WorkScore, picked?: number) {
     const was = this.mode
     if (sameMode(was, next)) return
     this.mode = next
+    this.waiting = false
     if (this.out) this.takeOut()
     this.hover = null
     this.cases.forEach((c) => {
@@ -464,14 +501,15 @@ export class Collection {
 
   /** Returns whether anything is still moving. */
   update(dt: number, view: View, score: WorkScore, lamp: THREE.Vector2, away: boolean) {
-    this.clock += dt
     const home = this.mode.kind === "home"
+    const waiting = home && this.waiting
+    if (!waiting) this.clock += dt
     const u = home ? score.unbox : 0
     if (home && u <= 0 && this.touring) this.touring = false
     if (home && u > 0 && !this.touring) {
       this.pickTour()
     }
-    if (home && u <= 0 && !this.dragging) {
+    if (home && u <= 0 && !this.dragging && !waiting) {
       this.offset += this.glide * dt
       this.glide *= Math.exp(-2.4 * dt)
       if (this.hover === null && this.clock > 2.4) this.offset += dt * 0.15
@@ -503,7 +541,10 @@ export class Collection {
       let lidTarget = 0
       let hidden = false
 
-      if (home) {
+      if (waiting) {
+        this.below(j, target)
+        hidden = !c.move.flying
+      } else if (home) {
         this.shelved(j, target)
         if (u > 0) {
           if (i >= 0) {
@@ -582,6 +623,7 @@ export class Collection {
         discTarget.q.multiply(q.setFromAxisAngle(Z, c.spin))
         discTarget.s = target.s * 1.06
       }
+      if (waiting) this.afar(j, discTarget)
       const held = c.discMove.update(discTarget, dt)
 
       const off = Math.abs(pose.p.x) > this.outside + 4 || pose.s < 0.02
@@ -592,7 +634,7 @@ export class Collection {
         c.insert.visible = c.open > 0.3 && this.mode.kind !== "missing"
       }
       const gone = Math.abs(held.p.x) > view.half * (1 + Math.max(0, -held.p.z) / DISTANCE) + held.s * DISC + 0.4
-      c.disc.visible = !away && !gone && held.s > 0.02 && (onTrack || c.discMove.flying || (home && u > 0 && i >= 0) || c.root.visible)
+      c.disc.visible = !away && !gone && held.s > 0.02 && !(waiting && !c.discMove.flying) && (onTrack || c.discMove.flying || (home && u > 0 && i >= 0) || c.root.visible)
       if (this.mode.kind === "missing" && mine) c.disc.visible = false
       if (c.disc.visible) applyPose(c.disc, held, DISC)
     })

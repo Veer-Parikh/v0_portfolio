@@ -34,6 +34,37 @@ export const chance = (n: number) => {
   return v - Math.floor(v)
 }
 
+/**
+ * A smooth way through these places, each at its own moment, that never goes back on itself between
+ * them. Returns where it is, and how fast it is going.
+ */
+export function route(keys: readonly (readonly [at: number, place: number])[]) {
+  const slope = (i: number) => (keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0])
+  const speeds = keys.map((_, i) => {
+    if (i === 0) return slope(0)
+    if (i === keys.length - 1) return slope(i - 1)
+    const [a, b] = [slope(i - 1), slope(i)]
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b)
+  })
+  return (v: number) => {
+    const t = clamp(v, keys[0][0], keys[keys.length - 1][0])
+    let i = 0
+    while (i < keys.length - 2 && t > keys[i + 1][0]) i++
+    const wide = keys[i + 1][0] - keys[i][0]
+    const u = (t - keys[i][0]) / wide
+    const [p, q, m, n] = [keys[i][1], keys[i + 1][1], speeds[i] * wide, speeds[i + 1] * wide]
+    const [a, b] = [2 * p - 2 * q + m + n, 3 * q - 3 * p - 2 * m - n]
+    return { place: ((a * u + b) * u + m) * u + p, speed: ((3 * a * u + 2 * b) * u + m) / wide }
+  }
+}
+
+/**
+ * Before Work, in viewport heights: how long the opening plays, and how long the shelf then holds
+ * still for the discs to arrive.
+ */
+export const OPENING = { play: 5, rest: 0.9 } as const
+export const LEAD = OPENING.play + OPENING.rest
+
 /** Scroll lengths of the Work section, in viewport heights. */
 const UNBOX = 0.95
 const STEP = 0.8

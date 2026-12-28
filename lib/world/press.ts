@@ -1,6 +1,7 @@
-import { roles } from "../content"
+import { highlights, roles } from "../content"
+import type { Opening } from "../opening"
 import { projects } from "../projects"
-import { PASS_SHEET, paintInsert, paintLabel, paintPassBack, paintPassFront, paintRings, paintSheet, paintStraps, type Art, type Ctx, type Picture } from "./art"
+import { FACT_SHEET, PASS_SHEET, paintFact, paintInsert, paintLabel, paintPassBack, paintPassFront, paintRings, paintSheet, paintStraps, type Art, type Ctx, type Picture } from "./art"
 import { readSleeve } from "./sleeve"
 
 export { face } from "./art"
@@ -13,6 +14,8 @@ export type Order = {
   small: boolean
   /** Project to print before everything else, when the visit starts on its page. */
   first: number | null
+  /** Only one of the openings has anything to print. */
+  opening: Opening
 }
 export type Printed = { name: string; bitmap: ImageBitmap }
 type Job = {
@@ -24,7 +27,7 @@ type Job = {
   sleeve?: string
 }
 
-function jobs({ small, first }: Order): Job[] {
+function jobs({ small, first, opening }: Order): Job[] {
   const list: Job[] = []
   const add = (name: string, w: number, h: number, paint: Job["paint"], from: Pick<Job, "photo" | "sleeve"> = {}) => list.push({ name, w, h, paint, ...from })
   const sleeve = (i: number) => ({ sleeve: projects[i].art })
@@ -38,6 +41,7 @@ function jobs({ small, first }: Order): Job[] {
     label(i)
     sheet(i)
   }
+  if (opening === "grooves") Object.keys(highlights).forEach((_, i) => add(`fact/${i}`, ...FACT_SHEET, (c) => paintFact(c, i)))
   rest.forEach(insert)
   const k = small ? 0.75 : 1
   const pass = (name: string, paint: Job["paint"], photo?: string) =>

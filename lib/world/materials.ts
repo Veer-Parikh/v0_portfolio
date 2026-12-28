@@ -17,7 +17,7 @@ varying vec3 vLocal;
 varying vec3 vLocalNormal;
 varying vec2 vUv;
 `
-const make = (fragmentShader: string, uniforms: Uniforms = {}, options: THREE.ShaderMaterialParameters = {}) =>
+export const make = (fragmentShader: string, uniforms: Uniforms = {}, options: THREE.ShaderMaterialParameters = {}) =>
   new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: HEAD + fragmentShader.replace("void main() {", "void main() {\n  look();"),
@@ -25,9 +25,9 @@ const make = (fragmentShader: string, uniforms: Uniforms = {}, options: THREE.Sh
     ...options,
   })
 /** A room's ink with the lights on, and with them off. */
-const inks = ({ light, dark }: Room) => ({ value: [new THREE.Color(light.ink), new THREE.Color(dark.ink)] })
+export const inks = ({ light, dark }: Room) => ({ value: [new THREE.Color(light.ink), new THREE.Color(dark.ink)] })
 /** Colour already multiplied by its opacity, so highlights stay bright on clear plastic. */
-const clear: THREE.ShaderMaterialParameters = { transparent: true, premultipliedAlpha: true }
+export const clear: THREE.ShaderMaterialParameters = { transparent: true, premultipliedAlpha: true }
 
 export const DISC_X = 0.055
 
@@ -87,7 +87,7 @@ void main() {
     { map },
   )
 
-const DISC = /* glsl */ `
+export const DISC = /* glsl */ `
 /* Light split by the grooves, from the pointer's lamp and two fixed ones. */
 vec3 grating(vec3 v, vec3 radial, vec3 groove, float tight) {
   return rainbow(normalize(uLamp - vPos) + v, radial, groove, tight) * 1.15
@@ -168,6 +168,10 @@ void main() {
     clear,
   )
 
+/** Which bit of the name this is, and how early that bit goes when it crumbles. The pieces it turns into know it too. */
+export const CRUMB = /* glsl */ `
+float crumb(vec2 p) { return (fract(sin(dot(floor(p * 17.), vec2(12.9898, 78.233))) * 43758.5453) - .5) * 1.5; }`
+
 /** How much of the room's colour shows in the grooves before light has run along them. work.css has it too. */
 const UNCUT = 0.2
 /**
@@ -179,10 +183,11 @@ export const grooved = (room: Room) =>
     /* glsl */ `
 uniform vec3 uInks[2];
 uniform vec2 uRun;
-uniform float uSolid;
+uniform float uSolid, uCrumbled;
 varying vec3 vGroove;
 varying vec4 vTrack;
 ${DISC}
+${CRUMB}
 /* A light makes a bright patch on turned metal wherever the grooves run square to it. */
 float patchOf(vec3 s, vec3 groove, float tight) {
   float along = dot(normalize(s), groove);
@@ -193,6 +198,7 @@ vec3 polished(vec3 v, vec3 n) {
   return studio(h, .1) * vec3(.62, .64, .665) + glint(h, vPos, 40.) * .16;
 }
 void main() {
+  if (vPos.x + crumb(vPos.xy) < uCrumbled) discard;
   vec3 n = normalize(vNormal);
   vec3 v = normalize(cameraPosition - vPos);
   vec3 groove = normalize(vGroove);
@@ -230,7 +236,7 @@ void main() {
   vec3 dark = mix(drawn, display(body), uSolid * (1. - line));
   gl_FragColor = vec4(mix(dark, display(mix(body, metal, line)), lit), 1.);
 }`,
-    { uInks: inks(room), uRun: { value: new THREE.Vector2() }, uSolid: { value: 0 } },
+    { uInks: inks(room), uRun: { value: new THREE.Vector2() }, uSolid: { value: 0 }, uCrumbled: { value: -1e3 } },
     {
       vertexShader: VERTEX.replace(
         "void main() {",

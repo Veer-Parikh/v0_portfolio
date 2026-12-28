@@ -1,4 +1,4 @@
-import { contact, skills, type Role } from "../content"
+import { contact, highlights, skills, type Role } from "../content"
 import type { Project } from "../projects"
 import { chance } from "./math"
 import { SLEEVE, type Sleeve } from "./sleeve"
@@ -331,6 +331,23 @@ export function paintRings(ctx: Ctx) {
       }
     }
   })
+}
+/** One of the facts in the tunnel, white on black. */
+export const FACT_SHEET = [1600, 672] as const
+export function paintFact(ctx: Ctx, i: number) {
+  const [w, h] = FACT_SHEET
+  ctx.fillStyle = "#000"
+  ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = "#fff"
+  ctx.textAlign = "center"
+  ctx.textBaseline = "alphabetic"
+  const [big, small] = Object.values(highlights)[i]
+  type(ctx, 600, 200, face.sans, true)
+  const size = Math.min(200, (200 * w * 0.94) / ctx.measureText(big).width)
+  type(ctx, 600, size, face.sans, true)
+  ctx.fillText(big, w / 2, h * 0.5)
+  type(ctx, 500, 108, face.sans, true)
+  ctx.fillText(small, w / 2, h * 0.5 + 148, w * 0.94)
 }
 /** Middle of a skill ring as a fraction of the disc's radius. */
 export const RING = { outer: 0.965, width: 0.096 }

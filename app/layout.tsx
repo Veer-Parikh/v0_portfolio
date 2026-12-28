@@ -5,11 +5,13 @@ import SiteHeader from "@/components/site-header"
 import World from "@/components/world"
 import { contact, job, site } from "@/lib/content"
 import { sans, serif } from "@/lib/fonts"
+import { chooseOpening } from "@/lib/opening"
 import { page } from "@/lib/rooms"
 import { CRAMPED, PORTRAIT, SHORT } from "@/lib/screen"
 import { chooseTheme } from "@/lib/theme"
 import "./globals.css"
 import "@/components/site-header.css"
+import "@/components/opening.css"
 import "@/components/work.css"
 import "@/components/experience.css"
 import "@/components/about.css"
@@ -87,7 +89,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={`${sans.variable} ${serif.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `${chooseTheme};${chooseLayout}` }} />
+        <script dangerouslySetInnerHTML={{ __html: `${chooseTheme};${chooseLayout};${chooseOpening}` }} />
       </head>
       <body>
         <a className="skip" href="#main">

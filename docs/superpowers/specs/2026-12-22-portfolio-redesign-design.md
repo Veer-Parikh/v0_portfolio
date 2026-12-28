@@ -34,6 +34,7 @@ Type-specimen intro, particle name and zoom map, request trace, boarding-pass ro
 
 Names are identical in the menu and the headings.
 
+0. **Opening.** Added on 2026-12-28. One of three, picked at random on every load. See `2026-12-28-three-openings-design.md`.
 1. **Work.** Veer's name in giant 3D letters, their role, disc shelf, row of project names. Scrolling lays the name down, takes the discs out of their cases and rolls them past one at a time.
 2. **Experience.** Six passes on a rack beside a list of six roles. Picking either selects both.
 3. **About.** Short introduction, skills, education, recognition, beside a disc with the skills etched in its tracks.

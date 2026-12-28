@@ -1,7 +1,10 @@
+import { opening } from "../opening"
 import { projects } from "../projects"
-import { ABOUT, clamp, CONTACT, EXPERIENCE, roleAt, smooth, timeline } from "./math"
+import { SAID } from "./cues"
+import { ABOUT, clamp, CONTACT, EXPERIENCE, LEAD, OPENING, roleAt, smooth, timeline } from "./math"
 import type { View } from "./kit"
 import type { Box } from "./nameplate"
+import type { Label } from "./opening"
 
 /*
  * Reads the page's scroll position into a score the room plays from, and moves the page's own
@@ -10,9 +13,13 @@ import type { Box } from "./nameplate"
 
 export const work = timeline(projects.length)
 
-export type Scene = "work" | "experience" | "about" | "contact"
+type Section = "work" | "experience" | "about" | "contact"
+export type Scene = Section | "opening"
 export type Score = {
   scene: Scene
+  /** How far the opening has played, and then how far the page has moved while the shelf holds still. */
+  opening: number
+  held: number
   unbox: number
   station: number
   exit: number
@@ -24,7 +31,9 @@ export type Score = {
 }
 
 export const startScore = (): Score => ({
-  scene: "work",
+  scene: "opening",
+  opening: 0,
+  held: 0,
   unbox: 0,
   station: 0,
   exit: 0,
@@ -38,18 +47,21 @@ export const startScore = (): Score => ({
 /** Something on the page that fades and slides. Writes a style only when it changes. */
 class Text {
   private o = -1
+  private x = 0
   private y = NaN
   constructor(readonly el: HTMLElement) {}
-  set(opacity: number, shift = 0) {
+  set(opacity: number, shift = 0, across = 0) {
     const o = Math.round(clamp(opacity) * 100) / 100
     const y = o === 0 ? 0 : Math.round(shift * 2) / 2
+    const x = o === 0 ? 0 : Math.round(across * 2) / 2
     if (o !== this.o) {
       this.el.style.opacity = String(o)
       if (o > 0.4 !== this.o > 0.4 || this.o < 0) this.el.toggleAttribute("data-off", o <= 0.4)
       this.o = o
     }
-    if (y !== this.y) {
-      this.el.style.transform = y ? `translate3d(0,${y}px,0)` : ""
+    if (y !== this.y || x !== this.x) {
+      this.el.style.transform = x || y ? `translate3d(${x}px,${y}px,0)` : ""
+      this.x = x
       this.y = y
     }
   }
@@ -63,7 +75,9 @@ const ramp = (range: readonly [number, number], v: number) => clamp((v - range[0
 
 export class Page {
   private header = new Text(document.querySelector<HTMLElement>(".site-header")!)
-  private top: Record<Scene, number> = { work: 0, experience: 0, about: 0, contact: 0 }
+  private top: Record<Section, number> = { work: 0, experience: 0, about: 0, contact: 0 }
+  /** Where the opening begins. Work's own story starts when it is over. */
+  private start = 0
   private vh = 1
   private spot = { top: 0, height: 0 }
   /** Where the About text starts and ends, for when it scrolls past the header. */
@@ -72,6 +86,9 @@ export class Page {
   private past = false
   private flow = false
   private els: {
+    title: Text
+    lines: Text[]
+    parts: Text[]
     hero: Text
     names: Text
     captions: Text[]
@@ -85,8 +102,9 @@ export class Page {
   readonly gap = { top: 0, bottom: 1 }
   /** Gap left for the tour between the header and the tallest caption. */
   readonly tour = { top: 0, bottom: 1 }
-  /** Where the words of Veer's name are drawn when the page is at the top. */
+  /** Where the words of Veer's name are drawn above the shelf, and on the title. */
   name: Box[] = []
+  titled: Box[] = []
   /** Size of the window all of these were measured in. */
   private seen = { w: 0, h: 0 }
   /** Top of the text under the passes on phones, in CSS pixels. */
@@ -104,10 +122,14 @@ export class Page {
       return
     }
     const find = (s: string) => new Text(home.querySelector<HTMLElement>(s)!)
+    const every = (s: string) => [...home.querySelectorAll<HTMLElement>(s)].map((el) => new Text(el))
     this.els = {
+      title: find(".title"),
+      lines: every(`[data-act="${opening}"] .line`),
+      parts: every(`[data-act="${opening}"] .part`),
       hero: find(".hero"),
       names: find(".names"),
-      captions: [...home.querySelectorAll<HTMLElement>(".tour li")].map((el) => new Text(el)),
+      captions: every(".tour li"),
       stops: find(".stops"),
       experience: find(".experience-text"),
       about: find(".about-text"),
@@ -123,8 +145,7 @@ export class Page {
     this.behind(false)
     this.gone(false)
     if (!this.els) return
-    const { captions, ...rest } = this.els
-    for (const t of [...captions, ...Object.values(rest)]) t.clear()
+    for (const t of Object.values(this.els).flat()) t.clear()
     this.els = null
   }
   /** Whether About's words run off its held screen, or null where there is no About. */
@@ -157,19 +178,25 @@ export class Page {
     this.flow = document.documentElement.classList.contains("flow")
     if (!this.els) return
     this.seen = { w: view.w, h: view.h }
-    for (const id of Object.keys(this.top) as Scene[]) {
+    for (const id of Object.keys(this.top) as Section[]) {
       const el = document.querySelector(`section[data-scene="${id}"]`)!
       this.top[id] = el.getBoundingClientRect().top + scrollY
     }
-    const { hero, names } = this.els
+    this.start = this.top.work
+    this.top.work += LEAD * this.vh
+    const { hero, names, title } = this.els
     this.gap.top = hero.el.offsetTop + hero.el.offsetHeight
     // To a fraction of a pixel, and without the shift that scrolling adds to all of it.
-    const { left, top } = getComputedStyle(hero.el)
-    const frame = hero.el.getBoundingClientRect()
-    this.name = [...hero.el.querySelectorAll(".nameplate svg")].map((svg) => {
-      const word = svg.getBoundingClientRect()
-      return { left: parseFloat(left) + word.left - frame.left, bottom: parseFloat(top) + word.bottom - frame.top, height: word.height }
-    })
+    const wordsIn = (el: HTMLElement): Box[] => {
+      const { left, top } = getComputedStyle(el)
+      const frame = el.getBoundingClientRect()
+      return [...el.querySelectorAll(".nameplate svg")].map((svg) => {
+        const word = svg.getBoundingClientRect()
+        return { left: parseFloat(left) + word.left - frame.left, bottom: parseFloat(top) + word.bottom - frame.top, height: word.height }
+      })
+    }
+    this.name = wordsIn(hero.el)
+    this.titled = wordsIn(title.el)
     this.gap.bottom = names.el.offsetTop
     this.tour.top = this.header.el.offsetHeight
     this.tour.bottom = Math.min(...this.els.captions.map((t) => t.el.offsetTop))
@@ -182,6 +209,7 @@ export class Page {
   read(y: number, view: View): Score {
     const { top, vh } = this
     const w = work.at(y - top.work, vh)
+    const v = (y - this.start) / vh
     const e = (y - top.experience) / vh
     const a = (y - top.about) / vh
     const c = (y - top.contact) / vh
@@ -197,7 +225,9 @@ export class Page {
     }
     this.behind(this.flow && y > this.text.top - this.tour.top && y < this.text.bottom)
     return {
-      scene: c > -0.12 ? "contact" : a > -0.2 ? "about" : e > -0.25 ? "experience" : "work",
+      scene: c > -0.12 ? "contact" : a > -0.2 ? "about" : e > -0.25 ? "experience" : v < OPENING.play ? "opening" : "work",
+      opening: clamp(v / OPENING.play),
+      held: clamp((v - OPENING.play) / OPENING.rest),
       ...w,
       enter: ramp(EXPERIENCE.in, e),
       leave: ramp(EXPERIENCE.out, e),
@@ -210,9 +240,16 @@ export class Page {
   paint(s: Score) {
     if (!this.els) return
     const { els } = this
-    this.gone(s.unbox > 0.3)
-    els.hero.set(1 - smooth(0.04, 0.34, s.unbox), -70 * smooth(0, 0.4, s.unbox))
-    els.names.set(1 - smooth(0.02, 0.26, s.unbox), 30 * smooth(0, 0.3, s.unbox))
+    const p = s.opening
+    this.gone(s.unbox > 0.3 || (p > 0.12 && p < 0.96))
+    els.title.set(1 - smooth(0.008, 0.045, p))
+    els.lines.forEach((t, i) => {
+      const [from, to] = SAID[opening][i]
+      t.set(Math.min(smooth(from, from + 0.03, p), 1 - smooth(to - 0.025, to, p)), 26 * (1 - smooth(from, from + 0.04, p)) - 26 * smooth(to - 0.03, to, p))
+    })
+    const here = Math.min(smooth(0, 0.3, s.held), 1 - smooth(0.04, 0.34, s.unbox))
+    els.hero.set(here, -70 * smooth(0, 0.4, s.unbox))
+    els.names.set(Math.min(smooth(0.1, 0.45, s.held), 1 - smooth(0.02, 0.26, s.unbox)), 30 * (1 - smooth(0.1, 0.5, s.held) + smooth(0, 0.3, s.unbox)))
     els.captions.forEach((t, i) => {
       const d = s.station + s.exit * 1.2 - i
       const here = (1 - smooth(0.17, 0.34, Math.abs(d))) * (i === 0 ? smooth(0.84, 1, s.unbox) : 1)
@@ -228,6 +265,14 @@ export class Page {
     els.footer.set(smooth(0.45, 0.95, s.contact))
   }
 
+  /** Put each label beside its part of the player. */
+  label(labels: Label[]) {
+    this.els?.parts.forEach((t, i) => {
+      const { show, x, y } = labels[i]
+      t.set(show, y, x)
+    })
+  }
+
   stationTop(i: number) {
     return this.top.work + work.stationAt(i) * this.vh
   }
@@ -241,7 +286,7 @@ export class Page {
       const i = [...caption.parentElement!.children].indexOf(caption)
       return s.unbox < 1 || Math.abs(s.station + s.exit - i) > 0.15 ? this.stationTop(i) : null
     }
-    if (el.closest(".hero, .names")) return s.unbox > 0.03 ? this.top.work : null
+    if (el.closest(".hero, .names")) return s.unbox > 0.03 || s.held < 0.5 ? this.top.work - 0.3 * OPENING.rest * this.vh : null
     if (el.closest(".stops")) return s.unbox < 1 ? this.stationTop(0) : null
     if (el.closest(".experience")) return s.enter < 1 || s.leave > 0 ? this.roleTop(0) : null
     if (el.closest(".about")) return !this.flow && (s.about.enter < 1 || s.about.leave > 0) ? this.top.about + 0.4 * this.vh : null

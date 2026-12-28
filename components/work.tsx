@@ -2,8 +2,9 @@ import type { CSSProperties } from "react"
 import { role } from "@/lib/content"
 import { projects } from "@/lib/projects"
 import { painted } from "@/lib/rooms"
-import { at, timeline } from "@/lib/world/math"
+import { at, LEAD, OPENING, timeline } from "@/lib/world/math"
 import Nameplate from "./nameplate"
+import Opening from "./opening"
 import { Arrangements, Names, ProjectLink, Stops } from "./project-links"
 import Still from "./still"
 
@@ -15,11 +16,12 @@ export default function Work() {
       className="work"
       data-scene="work"
       aria-labelledby="name"
-      style={{ "--hold": work.length } as CSSProperties}
+      style={{ "--hold": LEAD + work.length } as CSSProperties}
     >
-      <span className="anchor" id="work" style={at(work.stationAt(0))} />
+      <span className="anchor" id="work" style={at(OPENING.play + 0.4)} />
       <div className="pin">
         <div className="surface" data-surface="work" aria-hidden="true" />
+        <Opening />
         <div className="hero">
           <Nameplate />
           <div className="hero-line">

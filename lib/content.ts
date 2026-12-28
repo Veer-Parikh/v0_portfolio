@@ -121,3 +121,21 @@ export const recognition = [
     href: "https://drive.google.com/file/d/1YYO_ELOZqzIv4xnp0iLyxRaFlFSAFCSR/view?usp=sharing",
   },
 ]
+
+/** What an opening stops to say, each in a large line and a small one. */
+export const highlights = {
+  job: ["AI engineer", "at MCX, Mumbai"],
+  users: ["5,000+ people", "use SVKM EduConnect"],
+  second: ["Second of 40 teams", "at Hackniche 3.0"],
+  certified: ["Oracle certified", "cloud developer, 2025"],
+} as const
+
+/** The part that each group of skills is in the CD player, from the top down. */
+export const parts = [
+  { group: "Frontend", part: "the lid" },
+  { group: "Data", part: "the disc" },
+  { group: "AI", part: "the laser" },
+  { group: "Backend", part: "the motor" },
+  { group: "Databases", part: "the memory" },
+  { group: "Languages", part: "the housing" },
+] as const
