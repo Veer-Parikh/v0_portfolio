@@ -40,7 +40,7 @@ Names are identical in the menu and the headings.
 3. **About.** Short introduction, skills, education, recognition, beside a disc with the skills etched in its tracks.
 4. **Contact.** Email in large type, links.
 
-`/work/<slug>`: each project's own page. The case opens; the text sits beside it. Previous and next. Statically generated, own title, description and preview image.
+`/work/<slug>`: each project's own page. The case opens, and since 2026-12-28 the project's own world comes out of it and plays in three parts as the visitor scrolls (see `2026-12-28-project-worlds-design.md`). The text sits beside it. Previous and next. Statically generated, own title, description and preview image.
 
 ## Look
 

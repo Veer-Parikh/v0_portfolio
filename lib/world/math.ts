@@ -92,5 +92,18 @@ export const ABOUT = { in: [-0.42, 0.12], leave: [0.72, 1.02], through: [0.78, 2
 export const CONTACT = { in: [-0.06, 0.34], hold: 0.42 } as const
 /** Scroll position at which a role is on show. */
 export const roleAt = (i: number) => EXPERIENCE.first + (i + 0.5) * EXPERIENCE.step
+
+/**
+ * A project's own page, in viewport heights: the length of each of its three parts, how long the last
+ * one is held, how long the world takes to go back into its case, and how long that rests.
+ */
+export const STORY = { step: 1.15, rest: 0.2, pack: 0.75, hold: 0.3, length: 3 * 1.15 + 0.2 + 0.75 + 0.3 } as const
+/** How far the story has got: 0 is the first look and 3 the end of the third part. Then how much is back in the case. */
+export function telling(v: number) {
+  return { b: clamp(v / STORY.step, 0, 3), pack: clamp((v - 3 * STORY.step - STORY.rest) / STORY.pack) }
+}
+/** Scroll position at which a part has been played out and its words can be read. */
+export const partAt = (i: number) => (i + 0.92) * STORY.step
+
 /** Inline style for a section's link target: where its scene has settled. */
 export const at = (screens: number) => ({ top: `${(screens * 100).toFixed(2)}svh` })

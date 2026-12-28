@@ -17,7 +17,7 @@ export type Stage = {
   /** Role on show, and its pass at the front of the rack. */
   role: number
   /** Place the reader asked for from the page, until the room has taken them there. */
-  wanted: { kind: "station" | "role"; index: number } | null
+  wanted: { kind: "station" | "role" | "part"; index: number } | null
   /** Skill group being pointed at. */
   track: number | null
   /** Goes up by one each time light should run through the rings. */

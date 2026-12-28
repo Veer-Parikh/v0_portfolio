@@ -39,6 +39,17 @@ export function BackToWork(props: Omit<ComponentProps<typeof Link>, "href">) {
   )
 }
 
+/** Starts the story of a project. The plain page already shows all of it. */
+export function ShowMe({ children }: { children: string }) {
+  const live = useStage((s) => s.live)
+  if (!live) return null
+  return (
+    <button type="button" className="show-me" onClick={() => setStage({ wanted: { kind: "part", index: 0 } })}>
+      {children}
+    </button>
+  )
+}
+
 /** The row of names under the shelf. Pointing at one lifts its case. */
 export function Names() {
   const hover = useStage((s) => s.hover)

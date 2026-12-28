@@ -140,8 +140,8 @@ export class Collection {
   dragging = false
   /** Which way the opened case is turned. */
   readonly orbit = { yaw: -0.2, pitch: 0.07, vy: 0, vp: 0 }
-  /** How far the page has carried the opened case up the screen. */
-  lift = 0
+  /** How far the opened case has been laid down and put away, to make room for the project's world. */
+  sunk = 0
   /** The disc has been taken out of its opened case to look at the back. */
   out = false
   /** The shelf waits off stage, with its discs far away, until the opening has played. */
@@ -490,13 +490,13 @@ export class Collection {
     const wide = view.tall ? view.half * 1.8 : view.half * 1.19
     const high = view.tall ? 1.6 : 2.7
     const s = Math.min(wide / (W * 2.12), high / H)
-    out.p.set(view.tall ? 0 : -view.half * 0.315, (view.tall ? view.y(view.stage * 0.31) : 0.04) + this.lift, 0)
-    turn(out.q, this.orbit.pitch, this.orbit.yaw, 0)
+    out.p.set(view.tall ? 0 : -view.half * 0.315, (view.tall ? view.y(view.stage * 0.31) : 0.04) - this.sunk * high * 0.45, 0)
+    turn(out.q, this.orbit.pitch - this.sunk * 1.15, this.orbit.yaw, 0)
     // Keep the middle of case and lid together on the spot it turns about.
     const a = open * OPEN
     v.set((W * (Math.cos(a) - 1)) / 4, 0, (W * Math.sin(a)) / 4).applyQuaternion(out.q)
     out.p.addScaledVector(v, -s)
-    out.s = s
+    out.s = s * (1 - this.sunk * 0.98)
   }
 
   /** Returns whether anything is still moving. */
@@ -626,7 +626,7 @@ export class Collection {
       if (waiting) this.afar(j, discTarget)
       const held = c.discMove.update(discTarget, dt)
 
-      const off = Math.abs(pose.p.x) > this.outside + 4 || pose.s < 0.02
+      const off = Math.abs(pose.p.x) > this.outside + 4 || pose.s < 0.02 || (mine && this.sunk >= 1)
       c.root.visible = !hidden && !off && !away
       if (c.root.visible) {
         applyPose(c.root, pose)
@@ -650,6 +650,11 @@ export class Collection {
   get subject() {
     return this.cases[this.chosen]
   }
+  /** The case has landed on its project's page and its lid is up. */
+  get opened() {
+    const c = this.subject
+    return this.mode.kind === "project" && !c.move.flying && c.open > 0.9
+  }
   discOf(project: number) {
     return this.cases[this.tour[project]].disc
   }
@@ -657,10 +662,11 @@ export class Collection {
   shadows(s: Shadows, score: WorkScore, view: View) {
     if (this.mode.kind !== "home") {
       const c = this.subject
-      if (!c.root.visible) return
+      // On a phone the case hangs level with the eye, where the floor under it would only be a line.
+      if (!c.root.visible || view.tall) return
       const at = c.move.pose
       const wide = at.s * (0.8 + c.open * 0.75)
-      s.floor(at.p.x - c.open * at.s * 0.35, view.tall ? at.p.y - 0.95 : this.lift - 2.25, at.p.z - 0.4, wide * 1.3, view.tall ? 0.8 : 1.7, 0.42 * smooth(0.35, 0.9, c.move.progress))
+      s.floor(at.p.x - c.open * at.s * 0.35, -2.25, at.p.z - 0.4, wide * 1.3, 1.7, 0.42 * smooth(0.35, 0.9, c.move.progress) * (1 - this.sunk))
       return
     }
     const u = score.unbox

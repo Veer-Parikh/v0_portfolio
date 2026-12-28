@@ -6,12 +6,6 @@
   --fg: var(--room-ink, var(--ink));
   --bg: var(--room, var(--ground));
   --quiet: var(--fg);
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 24px 5vw;
-  align-items: center;
-  min-height: calc(100svh - var(--head));
-  padding: 24px var(--edge) 30px;
   background: var(--bg);
   color: var(--fg);
 }
@@ -19,56 +13,58 @@
   text-decoration: none;
 }
 .project-back {
-  grid-column: 1 / -1;
   width: fit-content;
   font-weight: 550;
 }
 .project-back,
-.project-nav a {
+.project-nav a,
+.project-onwards a,
+.show-me {
   background: linear-gradient(currentColor, currentColor) 0 100% / 0 1.5px no-repeat;
   transition: background-size 0.45s var(--ease);
 }
 .project-back:hover,
-.project-nav a:hover {
+.project-nav a:hover,
+.project-onwards a:hover {
   background-size: 100% 1.5px;
 }
 .project h1.serif {
   font-size: clamp(52px, min(7vw, 15svh), 150px);
   margin-left: -0.03em;
 }
-.project-summary {
+.project h2.serif {
+  font-size: clamp(36px, min(3.9vw, 8.4svh), 84px);
+  margin-left: -0.02em;
+  text-wrap: balance;
+}
+.project-summary,
+.project-parts p {
   margin-top: clamp(12px, 2.4svh, 26px);
   font-size: clamp(17px, min(1.4vw, 2.9svh), 24px);
   line-height: 1.45;
   text-wrap: pretty;
 }
-.project-does {
-  margin-top: clamp(10px, 2.1svh, 24px);
+.project-parts .project-note {
+  font-size: max(15px, 0.94 * var(--text));
 }
-.project-does li {
-  position: relative;
-  padding: 3px 0 3px 22px;
+.show-me {
+  margin-top: clamp(12px, 2.6svh, 28px);
+  padding-block: 4px;
+  background-size: 100% 1.5px;
+  font-weight: 550;
 }
-.project-does li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0.72em;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: currentColor;
-  mask: radial-gradient(circle, transparent 1.4px, #000 2px);
+.show-me:hover {
+  background-size: 0 1.5px;
+  background-position-x: 100%;
 }
 .project-tools {
-  margin: clamp(10px, 2.1svh, 24px) 0;
+  margin-bottom: clamp(14px, 2.6svh, 28px);
 }
 .project-tools b {
   font-weight: 600;
   margin-right: 0.6em;
 }
 .project-nav {
-  grid-column: 1 / -1;
   display: flex;
   justify-content: space-between;
   gap: 24px;
@@ -80,45 +76,112 @@
   font: 400 30px/1 var(--serif);
   margin-left: 0.25em;
 }
-.project.missing {
-  grid-template-columns: 1fr;
+
+/* All of the words in order, each beside its picture. */
+.tale .pin {
+  min-height: calc(100svh - var(--head));
+  padding: 24px var(--edge) 30px;
+}
+.project-first,
+.project-parts li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 24px 5vw;
+  align-items: center;
+}
+.project-parts {
+  display: grid;
+  gap: clamp(40px, 8vw, 96px);
+  margin-block: clamp(40px, 8vw, 96px);
+}
+.project-still {
+  width: 100%;
+  height: auto;
+  /* The wall behind it goes over into the page's. */
+  mask:
+    linear-gradient(90deg, #0000, #000 9% 91%, #0000) intersect,
+    linear-gradient(#0000, #000 9% 91%, #0000);
+}
+.project-onwards {
+  display: none;
+}
+.tale:not(.fx *) .project-nav {
+  margin-top: clamp(40px, 6vw, 72px);
 }
 
-.fx .project {
-  position: relative;
-  grid-template: auto 1fr auto / minmax(0, 1fr);
-  gap: 0;
-  min-height: 100svh;
-  padding: calc(var(--head) + 8px) var(--edge) max(3.2svh, 18px);
+/* With the room running they share one held screen, while the project's world plays beside them. */
+.fx .tale {
+  height: calc(100svh * var(--long));
   background: none;
+}
+.fx .tale .pin {
+  padding: 0;
+  min-height: 0;
 }
 .fx .project-still {
   display: none;
 }
 .fx .project-back,
-.fx .project-text,
-.fx .project-nav {
-  position: relative;
-}
+.fx .project-nav,
 .fx .project-text {
-  grid-row: 2;
-  justify-self: end;
-  width: min(29vw, 620px);
+  position: absolute;
 }
-.fx .project-nav {
+.fx .project-back {
+  left: var(--edge);
+  top: calc(var(--head) + 8px);
+  z-index: 1;
+}
+.fx .tale .project-text {
+  display: grid;
+  right: var(--edge);
+  top: var(--head);
+  bottom: calc(max(3.2svh, 18px) + 46px);
+  width: min(29vw, 620px);
   pointer-events: none;
 }
-.fx .project-nav a {
+.fx .project-first,
+.fx .project-parts,
+.fx .project-parts li,
+.fx .project-end {
+  display: block;
+  grid-area: 1 / 1;
+  align-self: center;
+  margin: 0;
+}
+.fx .project-parts {
+  display: grid;
+}
+.fx :is(.project-first, .project-parts li, .project-end) {
+  will-change: transform, opacity;
+}
+.fx :is(.project-parts li, .project-end) {
+  opacity: 0;
+}
+.fx .tale .project-text > :not([data-off]) :is(a, button, h1, h2, p) {
   pointer-events: auto;
 }
-.missing .button {
-  margin-top: 1.3em;
+.fx .project-onwards {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: clamp(24px, 6svh, 60px);
 }
-.fx .project > * {
+.fx .project-onwards a {
+  font-size: clamp(44px, min(5.2vw, 11svh), 108px);
+}
+.fx .project-nav {
+  left: var(--edge);
+  right: var(--edge);
+  bottom: max(3.2svh, 18px);
+  pointer-events: none;
+}
+.fx .project-nav:not([data-off]) a {
+  pointer-events: auto;
+}
+.fx .tale .project-back,
+.fx .tale .project-text,
+.fx .tale .project-nav {
   animation: arrive 0.7s 0.18s var(--ease) backwards;
-}
-.fx .project > .surface {
-  animation: none;
 }
 @keyframes arrive {
   from {
@@ -128,28 +191,59 @@
   }
 }
 
+/* The page that is not there. */
+.project.missing {
+  display: grid;
+  align-items: center;
+  min-height: calc(100svh - var(--head));
+  padding: 24px var(--edge) 30px;
+}
+.missing .button {
+  margin-top: 1.3em;
+}
+.fx .missing {
+  position: relative;
+  min-height: 100svh;
+  padding-top: calc(var(--head) + 8px);
+  background: none;
+}
+.fx .missing .project-text {
+  position: relative;
+  justify-self: end;
+  width: min(29vw, 620px);
+  animation: arrive 0.7s 0.18s var(--ease) backwards;
+}
+
 @media (max-width: 980px), (max-aspect-ratio: 17/20) {
-  .project {
+  .project-first,
+  .project-parts li {
     grid-template-columns: 1fr;
   }
-  .fx .project {
-    padding-bottom: 28px;
-  }
-  .fx .project > .surface {
-    inset: 0 0 auto;
-    height: 56svh;
-  }
-  .fx .project-text {
-    justify-self: stretch;
-    align-self: start;
+  .fx .tale .project-text {
+    left: var(--edge);
+    top: min(57svh, 100svh - 330px);
+    bottom: 24px;
     width: auto;
-    margin-top: calc(57svh - var(--head) - 8px - 1.55em);
+  }
+  .fx .project-first,
+  .fx .project-parts,
+  .fx .project-parts li,
+  .fx .project-end {
+    align-self: start;
+  }
+  .fx .project-onwards {
+    margin-top: 26px;
+  }
+  .fx .tale .project-nav {
+    display: none;
+  }
+  .fx .missing {
+    align-items: start;
   }
   .fx .missing .project-text {
+    justify-self: stretch;
+    width: auto;
     margin-top: calc(57svh - var(--head) - 8px);
-  }
-  .fx .project-nav {
-    margin-top: 40px;
   }
   .project-nav b {
     display: block;

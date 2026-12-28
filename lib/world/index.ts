@@ -22,6 +22,7 @@ import { URGENT } from "./press"
 import { Prints } from "./prints"
 import { SkillDisc } from "./record"
 import { reachedAt, Sweep } from "./sweep"
+import { Teller } from "./tales/teller"
 import { Words } from "./words"
 
 /*
@@ -89,6 +90,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   scene.add(act.group, ground.mesh, shadows.mesh, letters.group, name.group, collection.group, passes.group, skill.mesh, edge.mesh)
   const scenes = act.inside ? [scene, act.inside] : [scene]
 
+  const teller = new Teller(renderer, () => wake())
+
   const pace = new Pace()
   /** Pixels the screen has for each of the page's. It changes with zoom, and from screen to screen. */
   let ratio = devicePixelRatio
@@ -113,7 +116,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     settleAbout()
     const w = Math.max(1, canvas.clientWidth)
     const h = Math.max(1, canvas.clientHeight)
-    const probe = document.querySelector<HTMLElement>(".pin, .project")
+    const probe = document.querySelector<HTMLElement>(".pin, .missing")
     view.resize(w, h, Math.min(h, probe?.offsetHeight && probe.classList.contains("pin") ? probe.offsetHeight : innerHeight), portrait.matches)
     ratio = devicePixelRatio
     camera.aspect = w / h
@@ -352,6 +355,11 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       setStage({ scene: null, station: null })
       delete root.dataset.scene
     }
+    const story = page.tell(y)
+    if (story && stage.wanted?.kind === "part") {
+      glide.to(page.partTop(stage.wanted.index))
+      setStage({ wanted: null })
+    }
 
     // The lamp follows the pointer, or wanders by itself where there is none.
     const led = !touch && time - steered <= 6
@@ -373,7 +381,13 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     if (!playing) kept = true
     else if (score.opening < 0.88) kept = false
 
-    collection.lift = home ? 0 : page.depth(y) / view.unit
+    // Whatever is pointed at or on show may well be opened next.
+    if (home) teller.fetch(stage.hover ?? stage.station)
+
+    // The case is only a door: once it is open, the project's own world comes out of it.
+    const index = mode.kind === "project" ? mode.index : null
+    const telling = teller.update(dt, index, collection.opened, sameMode(place, mode) ? story : null, { view, frame: page.frame, lamp, time, hand: led })
+    collection.sunk = teller.index === index ? teller.shown : 0
     if (stage.layout !== collection.layout) collection.arrange(stage.layout)
     if (home && collection.mode.kind === "home" && !pointed) {
       collection.hover = stage.hover === null ? null : hovered !== null && collection.cases[hovered].project === stage.hover ? hovered : (hovered = collection.nearest(stage.hover))
@@ -382,6 +396,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
 
     const past = home && score.exit >= 1
     let busy = collection.update(dt, view, score, lamp, past)
+    if (telling) busy = true
     if (lights.update(dt)) busy = true
     letters.update(view, score, collection.stage, home && !past, dt)
     act.group.visible = playing
@@ -443,6 +458,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     if (Math.abs(aim.x - lamp.x) + Math.abs(aim.y - lamp.y) > 0.004 || Math.abs(sway) > 0.01 || Math.abs(night - (outside ? 1 : 0)) > 0.004) busy = true
     if (playing && act.render) act.render(renderer, scene, camera)
     else renderer.render(scene, camera)
+    teller.render()
 
     // A still room needs no more frames until something happens.
     quiet = busy ? 0 : quiet + 1
@@ -499,7 +515,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       }
     }
     if (kind === "passes") return { type: "pass" as const, hit: passes.pick(ray) }
-    if (kind === "case" && mode.kind === "project") return { type: "shown" as const, on: collection.pick(ray) !== null || collection.hits(collection.subject.disc, ray) }
+    if (kind === "case" && mode.kind === "project" && teller.shown < 0.5) return { type: "shown" as const, on: collection.pick(ray) !== null || collection.hits(collection.subject.disc, ray) }
     return null
   }
   function point(j: number | null) {
@@ -536,6 +552,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       if (!h.moved && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 6) {
         h.moved = true
         if (h.kind === "work" || h.kind === "case") collection.dragging = true
+        if (h.kind === "case" && teller.shown > 0.5) teller.held = true
         point(null)
         h.el.style.cursor = "grabbing"
       }
@@ -544,7 +561,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
         else if (h.kind === "work" && score.unbox < 0.03) {
           const slots = collection.drag(dx, view)
           h.speed = damp(h.speed, slots / seconds, 18, seconds)
-        } else if (h.kind === "case") {
+        } else if (teller.held) teller.drag(dx, seconds)
+        else if (h.kind === "case") {
           const o = collection.orbit
           o.yaw += dx * 0.0085
           o.pitch = clamp(o.pitch + dy * 0.0065, -0.9, 0.9)
@@ -568,13 +586,13 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     else if (pointed) point(null)
     const hot =
       (hit?.type === "case" && hit.j !== null) || hit?.type === "tour" || (hit?.type === "pass" && hit.hit) || (hit?.type === "shown" && hit.on)
-    el.style.cursor = hot ? "pointer" : el.dataset.surface === "work" && score.unbox < 0.03 && (score.opening === 1 || act.drag) ? "grab" : ""
+    el.style.cursor = hot ? "pointer" : el.dataset.surface === "work" && score.unbox < 0.03 && (score.opening === 1 || act.drag) ? "grab" : el.dataset.surface === "case" && teller.shown > 0.5 ? "grab" : ""
   }
   const onUp = (e: PointerEvent) => {
     if (!hold || hold.id !== e.pointerId) return
     const h = hold
     hold = null
-    collection.dragging = false
+    collection.dragging = teller.held = false
     h.el.style.cursor = ""
     const stale = e.timeStamp - h.t > 80
     if (h.pass) passes.drop(h.pass.i)
@@ -609,9 +627,9 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   /** Tabbing to something that is off stage scrolls it on. */
   const onFocus = (e: FocusEvent) => {
     const el = e.target
-    if (mode.kind !== "home" || !(el instanceof Element) || !el.matches(":focus-visible")) return
+    if (mode.kind === "missing" || !(el instanceof Element) || !el.matches(":focus-visible")) return
     requestAnimationFrame(() => {
-      const top = page.revealing(el, page.read(scrollY, view))
+      const top = page.revealing(el, mode.kind === "home" ? page.read(scrollY, view) : score, scrollY)
       if (top !== null) glide.to(top)
     })
   }
@@ -661,6 +679,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       root.classList.remove("named")
       setStage({ live: false })
       prints.dispose()
+      teller.dispose()
       for (const s of scenes)
         s.traverse((o) => {
           if (!(o instanceof THREE.Mesh)) return

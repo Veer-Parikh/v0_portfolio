@@ -1,7 +1,7 @@
 import { opening } from "../opening"
 import { projects } from "../projects"
 import { SAID } from "./cues"
-import { ABOUT, clamp, CONTACT, EXPERIENCE, LEAD, OPENING, roleAt, smooth, timeline } from "./math"
+import { ABOUT, clamp, CONTACT, EXPERIENCE, LEAD, OPENING, partAt, roleAt, smooth, STORY, telling, timeline } from "./math"
 import type { View } from "./kit"
 import type { Box } from "./nameplate"
 import type { Label } from "./opening"
@@ -109,12 +109,20 @@ export class Page {
   private seen = { w: 0, h: 0 }
   /** Top of the text under the passes on phones, in CSS pixels. */
   rack = 1
-  private project = false
+  private project: { first: Text; parts: Text[]; end: Text; nav: Text } | null = null
+  /** The part of the window that a project's world can fill, in CSS pixels. */
+  readonly frame = { left: 0, top: 0, right: 1, bottom: 1 }
 
   /** Find this page's elements. Nothing to do anywhere but home. */
   collect() {
     const home = document.querySelector(".home")
-    this.project = document.querySelector(".project") !== null
+    const tale = document.querySelector(".tale")
+    this.project = tale && {
+      first: new Text(tale.querySelector<HTMLElement>(".project-first")!),
+      parts: [...tale.querySelectorAll<HTMLElement>(".project-parts li")].map((el) => new Text(el)),
+      end: new Text(tale.querySelector<HTMLElement>(".project-end")!),
+      nav: new Text(tale.querySelector<HTMLElement>(".project-nav")!),
+    }
     if (!home) {
       this.els = null
       this.header.set(1)
@@ -144,6 +152,10 @@ export class Page {
     this.header = new Text(this.header.el)
     this.behind(false)
     this.gone(false)
+    if (this.project) {
+      for (const t of Object.values(this.project).flat()) t.clear()
+      this.project = null
+    }
     if (!this.els) return
     for (const t of Object.values(this.els).flat()) t.clear()
     this.els = null
@@ -159,9 +171,25 @@ export class Page {
     return this.seen.w === w && this.seen.h === h
   }
 
-  /** How far a project's page has been scrolled. Its case goes with it. */
-  depth(y: number) {
-    return this.project ? y : 0
+  /** How far a project's story has been scrolled, with its words brought in and out to match. */
+  tell(y: number) {
+    if (!this.project) return null
+    const { b, pack } = telling(y / this.vh)
+    const { first, parts, end, nav } = this.project
+    const start = 1 - smooth(0.03, 0.14, b)
+    first.set(start, -40 * smooth(0, 0.16, b))
+    parts.forEach((t, i) => {
+      const leave = i < 2 ? smooth(i + 0.99, i + 1.09, b) : smooth(0.02, 0.24, pack)
+      const come = smooth(i + 0.12, i + 0.24, b)
+      t.set(Math.min(come, 1 - leave), 40 * (1 - come) - 40 * leave)
+    })
+    const over = smooth(0.6, 0.95, pack)
+    end.set(over, 40 * (1 - over))
+    nav.set(start)
+    return { b, pack }
+  }
+  partTop(i: number) {
+    return partAt(i) * this.vh
   }
 
   /** Give the header a ground of its own while text passes behind it. */
@@ -176,6 +204,12 @@ export class Page {
   measure(view: View) {
     this.vh = view.stage
     this.flow = document.documentElement.classList.contains("flow")
+    const text = document.querySelector<HTMLElement>(".tale .project-text")
+    if (text) {
+      const head = this.header.el.offsetHeight
+      const back = document.querySelector<HTMLElement>(".project-back")!
+      Object.assign(this.frame, view.tall ? { left: 0, top: back.offsetTop + back.offsetHeight, right: view.w, bottom: text.offsetTop } : { left: 0, top: head, right: text.offsetLeft, bottom: view.stage })
+    }
     if (!this.els) return
     this.seen = { w: view.w, h: view.h }
     for (const id of Object.keys(this.top) as Section[]) {
@@ -280,7 +314,12 @@ export class Page {
     return this.top.experience + roleAt(i) * this.vh
   }
   /** Where to scroll so that an element can be seen, or null if it already can. */
-  revealing(el: Element, s: Score): number | null {
+  revealing(el: Element, s: Score, y: number): number | null {
+    if (this.project) {
+      const { b, pack } = telling(y / this.vh)
+      if (el.closest(".project-end")) return pack < 1 ? (STORY.length - STORY.hold * 0.5) * this.vh : null
+      return el.closest(".project-first, .project-nav") && b > 0.03 && pack < 1 ? 0 : null
+    }
     const caption = el.closest(".tour li")
     if (caption) {
       const i = [...caption.parentElement!.children].indexOf(caption)
