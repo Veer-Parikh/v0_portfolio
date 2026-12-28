@@ -31,11 +31,22 @@
   padding: 0 0 16px calc(8.4em + 18px);
   color: var(--quiet);
 }
+/* Every pass beside the floor it opens. */
 .pass-stills {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: clamp(20px, 3vw, 44px);
   padding: clamp(32px, 4vw, 56px) var(--edge) clamp(56px, 8vw, 110px);
+}
+.pass-stills > div {
+  display: grid;
+  grid-template-columns: 27fr 73fr;
+  align-items: center;
+  gap: clamp(8px, 1vw, 16px);
+}
+.floor-still {
+  width: 100%;
+  border-radius: 10px;
 }
 
 .fx .pass-stills {
@@ -86,7 +97,7 @@
   position: absolute;
   top: calc(var(--head) + 3svh);
   left: var(--edge);
-  width: min(43vw, 980px);
+  width: min(38vw, 860px);
   padding: 0;
   opacity: 0;
   will-change: transform, opacity;
@@ -143,6 +154,17 @@
   }
   .fx .what b {
     display: block;
+  }
+}
+@media (max-width: 520px) {
+  /* Every title on one line, so that nothing above it moves from one role to the next. */
+  .fx .what {
+    font-size: 18.5px;
+  }
+}
+@media (max-width: 380px) {
+  .fx .roles {
+    min-height: 13.9em;
   }
 }
 @keyframes draw {

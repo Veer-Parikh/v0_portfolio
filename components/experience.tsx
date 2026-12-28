@@ -1,6 +1,7 @@
 "use client"
 
 import type { CSSProperties } from "react"
+import Still from "./still"
 import { roles } from "@/lib/content"
 import { setStage, useStage } from "@/lib/stage"
 import { at, EXPERIENCE, roleAt } from "@/lib/world/math"
@@ -57,7 +58,10 @@ export default function Experience() {
         </div>
         <div className="pass-stills" aria-hidden="true">
           {roles.map((r) => (
-            <img key={r.id} src={`/stills/pass-${r.id}.webp`} alt="" width={480} height={720} loading="lazy" decoding="async" />
+            <div key={r.id}>
+              <img src={`/stills/pass-${r.id}.webp`} alt="" width={480} height={720} loading="lazy" decoding="async" />
+              <Still name={`floor-${r.id}`} className="floor-still" width={800} height={456} />
+            </div>
           ))}
         </div>
       </div>

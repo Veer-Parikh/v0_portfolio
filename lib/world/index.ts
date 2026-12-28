@@ -22,6 +22,7 @@ import { URGENT } from "./press"
 import { Prints } from "./prints"
 import { SkillDisc } from "./record"
 import { reachedAt, Sweep } from "./sweep"
+import type { Tower } from "./floors/tower"
 import { Teller } from "./tales/teller"
 import { Words } from "./words"
 
@@ -87,10 +88,31 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   const skill = new SkillDisc(prints)
   await breathe()
   const act = perform(opening, prints)
-  scene.add(act.group, ground.mesh, shadows.mesh, letters.group, name.group, collection.group, passes.group, skill.mesh, edge.mesh)
+  scene.add(act.group, ground.mesh, ground.veil, shadows.mesh, letters.group, name.group, collection.group, passes.group, skill.mesh, edge.mesh)
   const scenes = act.inside ? [scene, act.inside] : [scene]
 
   const teller = new Teller(renderer, () => wake())
+  /** The building beside the passes, once it has been sent for and built. */
+  let tower: Tower | null = null
+  let sent = false
+  async function raise() {
+    if (sent) return
+    sent = true
+    try {
+      const { Tower } = await import("./floors/tower")
+      await document.fonts.ready
+      const made = new Tower()
+      await made.furnish()
+      await made.set.prepare(renderer)
+      if (gone()) return made.set.dispose()
+      tower = made
+      scene.add(made.set.floor)
+      remeasure()
+    } catch (error) {
+      // The passes are still there to look at.
+      console.warn("The building could not be built.", error)
+    }
+  }
 
   const pace = new Pace()
   /** Pixels the screen has for each of the page's. It changes with zoom, and from screen to screen. */
@@ -151,7 +173,10 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     glide.measure()
     const [top, bottom] = [view.y(page.gap.top), view.y(page.gap.bottom)]
     collection.fit(view, view.tall ? top : gapUnder(top, bottom), bottom, view.y(page.tour.top), view.y(page.tour.bottom))
-    passes.fit(view, page.tour.top, view.y(page.rack))
+    const beside = passes.fit(view, page.tour.top, view.y(page.rack), page.hall)
+    tower?.fit(view, page.hall, beside)
+    const { top: head, bottom: words } = page.hall
+    ground.hide(head * 0.85, head * 1.55, view.tall ? words - 46 : view.h * 2, view.tall ? words - 8 : view.h * 2 + 1)
     name.fit(view, page.name, page.titled)
     wake()
   }
@@ -167,6 +192,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   let homeScroll: number | null = null
   const shelfAt = () => (document.getElementById("work")?.getBoundingClientRect().top ?? 0) + scrollY
   let sway = 0
+  /** How far the passes have moved over for their building. */
+  let aside = 0
   let lastY = scrollY
   let pulses = getStage().pulse
   let night = 0
@@ -408,7 +435,15 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     }
     if (name.update(dt, view, { unbox: score.unbox, home, pointer: led ? aim : null, cases: collection.cases, lights, part: playing ? act.part : undefined })) busy = true
     const s = home ? score : null
-    if (passes.update(dt, { enter: s?.enter ?? 0, leave: s?.leave ?? 0, role: score.role }, lamp, sway)) busy = true
+    if (home && (score.station > 2.5 || score.exit > 0)) raise()
+    const inside = tower?.update(dt, time, score.ride, home && score.enter > 0.5 && score.leave < 0.5) ?? false
+    ground.veil.visible = inside
+    if (inside) busy = true
+    // Never in a rush, even if the building has only just arrived.
+    aside += clamp(damp(aside, tower ? score.aside : 0, 9, dt) - aside, -1.7 * dt, 1.7 * dt)
+    if (passes.update(dt, { enter: s?.enter ?? 0, leave: s?.leave ?? 0, role: score.role, aside }, lamp, sway, inside ? tower!.door : null)) busy = true
+    if (passes.tapped !== null) tower?.tap(passes.tapped)
+    else if (inside && tower!.asks === score.role && aside > 0.9 && passes.fronts(score.role)) passes.reach(score.role)
     if (stage.pulse !== pulses) {
       pulses = stage.pulse
       skill.pulse()
@@ -456,6 +491,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     else words.done()
 
     if (Math.abs(aim.x - lamp.x) + Math.abs(aim.y - lamp.y) > 0.004 || Math.abs(sway) > 0.01 || Math.abs(night - (outside ? 1 : 0)) > 0.004) busy = true
+    if (inside) tower!.set.cast(renderer)
     if (playing && act.render) act.render(renderer, scene, camera)
     else renderer.render(scene, camera)
     teller.render()
@@ -680,6 +716,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       setStage({ live: false })
       prints.dispose()
       teller.dispose()
+      tower?.set.dispose()
       for (const s of scenes)
         s.traverse((o) => {
           if (!(o instanceof THREE.Mesh)) return

@@ -25,6 +25,8 @@ export class Rope {
   facing = 0
   /** 1 just after being thrown by hand, falling to 0 as it becomes part of the rack again. */
   loose = 0
+  /** Extra air in the way. */
+  calm = 0
   length: number
   readonly width: number
   readonly height: number
@@ -67,6 +69,12 @@ export class Rope {
   }
   get held() {
     return this.grab !== null
+  }
+
+  /** Move all of it, anchor and pass, without giving it any speed. */
+  carry(x: number, y: number, z: number) {
+    const by = [x, y, z]
+    for (let i = 0; i < this.p.length; i++) this.p[i] += by[i % 3]
   }
 
   /** Add velocity to the pass. */
@@ -156,7 +164,7 @@ export class Rope {
       if (i === LEFT) for (let k = 0; k < 3; k++) v[o + k] += twist * z[k]
       if (i === RIGHT) for (let k = 0; k < 3; k++) v[o + k] -= twist * z[k]
       v[o + 1] -= GRAVITY * H
-      const calm = Math.exp(-(DRAG + air * Math.hypot(v[o], v[o + 2])) * H)
+      const calm = Math.exp(-(DRAG + this.calm + air * Math.hypot(v[o], v[o + 2])) * H)
       v[o] *= calm
       v[o + 1] *= Math.exp(-DRAG * H)
       v[o + 2] *= calm

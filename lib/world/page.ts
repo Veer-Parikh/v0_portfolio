@@ -1,7 +1,8 @@
+import { roles } from "../content"
 import { opening } from "../opening"
 import { projects } from "../projects"
 import { SAID } from "./cues"
-import { ABOUT, clamp, CONTACT, EXPERIENCE, LEAD, OPENING, partAt, roleAt, smooth, STORY, telling, timeline } from "./math"
+import { ABOUT, clamp, CONTACT, EXPERIENCE, LEAD, OPENING, partAt, riding, roleAt, smooth, STORY, telling, timeline } from "./math"
 import type { View } from "./kit"
 import type { Box } from "./nameplate"
 import type { Label } from "./opening"
@@ -26,6 +27,9 @@ export type Score = {
   enter: number
   leave: number
   role: number
+  /** Which floor is level with the reader's eyes, and how far the passes are aside for the building. */
+  ride: number
+  aside: number
   about: { enter: number; leave: number; through: number; spot: { x: number; y: number; r: number } | null }
   contact: number
 }
@@ -40,6 +44,8 @@ export const startScore = (): Score => ({
   enter: 0,
   leave: 0,
   role: 0,
+  ride: -1.5,
+  aside: 0,
   about: { enter: 0, leave: 0, through: 0, spot: null },
   contact: 0,
 })
@@ -109,6 +115,8 @@ export class Page {
   private seen = { w: 0, h: 0 }
   /** Top of the text under the passes on phones, in CSS pixels. */
   rack = 1
+  /** The part of the window the passes share with their building. */
+  readonly hall = { left: 0, top: 0, right: 1, bottom: 1 }
   private project: { first: Text; parts: Text[]; end: Text; nav: Text } | null = null
   /** The part of the window that a project's world can fill, in CSS pixels. */
   readonly frame = { left: 0, top: 0, right: 1, bottom: 1 }
@@ -234,7 +242,9 @@ export class Page {
     this.gap.bottom = names.el.offsetTop
     this.tour.top = this.header.el.offsetHeight
     this.tour.bottom = Math.min(...this.els.captions.map((t) => t.el.offsetTop))
-    this.rack = this.els.experience.el.offsetTop
+    const list = this.els.experience.el
+    this.rack = list.offsetTop
+    Object.assign(this.hall, { top: this.tour.top, right: view.w }, view.tall ? { left: 0, bottom: list.offsetTop } : { left: list.offsetLeft + list.offsetWidth, bottom: view.stage })
     const surface = document.querySelector<HTMLElement>('[data-surface="record"]')!.getBoundingClientRect()
     this.spot = { top: surface.top + scrollY, height: surface.height }
     this.text = { top: this.spot.top + surface.height, bottom: this.spot.top + surface.height + this.els.about.el.offsetHeight }
@@ -265,7 +275,8 @@ export class Page {
       ...w,
       enter: ramp(EXPERIENCE.in, e),
       leave: ramp(EXPERIENCE.out, e),
-      role: clamp(Math.floor((e - EXPERIENCE.first) / EXPERIENCE.step), 0, 5),
+      role: clamp(Math.floor((e - EXPERIENCE.first) / EXPERIENCE.step), 0, roles.length - 1),
+      ...riding(e, roles.length),
       about,
       contact: ramp(CONTACT.in, c),
     }

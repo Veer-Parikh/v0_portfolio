@@ -87,11 +87,20 @@ export function timeline(count: number) {
 }
 
 /** The held screens after Work, in viewport heights from the top of each section. */
-export const EXPERIENCE = { in: [-0.5, 0.08], first: 0.12, step: 0.32, out: [2.12, 2.62], hold: 2.62 } as const
+export const EXPERIENCE = { in: [-0.5, 0.08], gather: [0.16, 0.56], first: 0.5, step: 0.62, spread: [4.22, 4.62], out: [4.62, 5.12], hold: 5.12 } as const
 export const ABOUT = { in: [-0.42, 0.12], leave: [0.72, 1.02], through: [0.78, 2.15], hold: 2.15 } as const
 export const CONTACT = { in: [-0.06, 0.34], hold: 0.42 } as const
 /** Scroll position at which a role is on show. */
 export const roleAt = (i: number) => EXPERIENCE.first + (i + 0.5) * EXPERIENCE.step
+/**
+ * The ride down the building beside the passes: which of its `n` floors is level with the reader's eyes, and
+ * how far the passes have moved aside for it. Below 0 it has not come up yet, and past the last it has gone.
+ */
+export function riding(v: number, n: number) {
+  const { gather, first, step, spread } = EXPERIENCE
+  const [come, go] = [smooth(gather[0], gather[1], v), smooth(spread[0], spread[1], v)]
+  return { aside: come * (1 - go), ride: (come - 1) * 1.5 + dwell(clamp((v - first) / step - 0.5, 0, n - 1), 0.24) + go * go * 2 }
+}
 
 /**
  * A project's own page, in viewport heights: the length of each of its three parts, how long the last

@@ -58,7 +58,7 @@ ${LIGHT}
 uniform mat4 uSun;
 uniform highp sampler2DShadow uShade;
 uniform float uSoft;
-const vec3 SUN = vec3(${SUN.toArray().map((v) => v.toFixed(4))});
+uniform vec3 SUN;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 /* How much of the sun gets here. */
 float sunny(vec3 p, vec3 n) {
@@ -113,25 +113,34 @@ export class Stage {
   private pairs: [THREE.Mesh, THREE.Mesh][] = []
   private sun = new THREE.OrthographicCamera()
   private shade = new THREE.WebGLRenderTarget(SHADE, SHADE)
+  private toSun = new THREE.Matrix4()
   private uniforms: Uniforms
   /** How far from the middle there is anything to cast a shadow. */
   readonly reach: number
 
-  constructor(reach: number, soft = 2.6) {
+  private from: THREE.Vector3
+
+  constructor(reach: number, soft = 2.6, from = SUN) {
     this.reach = reach
+    this.from = from
     const depth = new THREE.DepthTexture(SHADE, SHADE)
     depth.compareFunction = THREE.LessEqualCompare
     depth.minFilter = depth.magFilter = THREE.LinearFilter
     this.shade.depthTexture = depth
     Object.assign(this.sun, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.1, far: reach * 6 })
     this.sun.updateProjectionMatrix()
-    this.sun.position.copy(SUN).multiplyScalar(reach * 3)
-    this.sun.lookAt(0, 0, 0)
-    this.sun.updateMatrixWorld()
-    const toSun = new THREE.Matrix4().multiplyMatrices(this.sun.projectionMatrix, this.sun.matrixWorldInverse)
-    this.uniforms = { ...light, uLamp: this.lamp, uSun: { value: toSun }, uShade: { value: depth }, uSoft: { value: soft } }
+    this.uniforms = { ...light, uLamp: this.lamp, uSun: { value: this.toSun }, uShade: { value: depth }, uSoft: { value: soft }, SUN: { value: from } }
+    this.around(new THREE.Vector3())
     this.casters.matrixWorldAutoUpdate = false
     this.scene.add(this.floor)
+  }
+
+  /** Have the sun's shadows fall around this place. */
+  around(at: THREE.Vector3) {
+    this.sun.position.copy(this.from).multiplyScalar(this.reach * 3).add(at)
+    this.sun.lookAt(at)
+    this.sun.updateMatrixWorld()
+    this.toSun.multiplyMatrices(this.sun.projectionMatrix, this.sun.matrixWorldInverse)
   }
 
   /** The ground of the room, which only shows where something keeps the sun off it. */
@@ -236,10 +245,8 @@ void main() {
    */
   async prepare(renderer: THREE.WebGLRenderer) {
     // A few at a time: all at once would keep the graphics card from drawing anything else for a while.
-    const jobs = [
-      ...this.pairs.map(([, twin]) => () => renderer.compileAsync(twin, this.sun, this.casters)),
-      ...this.floor.children.map((o) => () => renderer.compileAsync(o, this.camera, this.scene)),
-    ]
+    const jobs = this.pairs.map(([, twin]) => () => renderer.compileAsync(twin, this.sun, this.casters))
+    this.floor.traverse((o) => void (o instanceof THREE.Mesh && jobs.push(() => renderer.compileAsync(o, this.camera, this.scene))))
     const work = async () => {
       for (let next = jobs.shift(); next; next = jobs.shift()) await next()
     }
@@ -280,6 +287,15 @@ void main() {
     this.floor.scale.setScalar(Math.max(0.001, grown))
     this.floor.rotation.y = (1 - grown) * -1.1
     this.scene.updateMatrixWorld()
+    this.cast(renderer)
+    renderer.autoClear = false
+    renderer.clearDepth()
+    renderer.render(this.scene, this.camera)
+    renderer.autoClear = true
+  }
+
+  /** Draw what the sun sees, which is where it shines. Everything has to be in its place. */
+  cast(renderer: THREE.WebGLRenderer) {
     for (const [mesh, twin] of this.pairs) {
       let on = true
       for (let o: THREE.Object3D | null = mesh; o && on; o = o.parent) on = o.visible
@@ -289,10 +305,6 @@ void main() {
     renderer.clear()
     renderer.render(this.casters, this.sun)
     renderer.setRenderTarget(null)
-    renderer.autoClear = false
-    renderer.clearDepth()
-    renderer.render(this.scene, this.camera)
-    renderer.autoClear = true
   }
 
   dispose() {

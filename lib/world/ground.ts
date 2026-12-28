@@ -29,6 +29,8 @@ const walls = ({ light, dark }: Room, { value }: Pair) => {
  */
 export class Ground {
   readonly mesh: THREE.Mesh
+  /** The same wall again, in front of things that should be gone before they get to the top or the bottom. */
+  readonly veil: THREE.Mesh
   private u = {
     uScreen: light.uScreen,
     uTime: light.uTime,
@@ -43,22 +45,28 @@ export class Ground {
     uWipe: { value: new THREE.Vector3() },
     uSpot: { value: new THREE.Vector3() },
     uStars: { value: 0 },
+    uVeil: { value: new THREE.Vector4() },
   }
   constructor() {
-    this.mesh = new THREE.Mesh(
-      triangle(),
-      new THREE.ShaderMaterial({
-        depthTest: false,
-        depthWrite: false,
-        uniforms: this.u,
-        vertexShader: "void main() { gl_Position = vec4(position.xy, 1., 1.); }",
-        fragmentShader: /* glsl */ `
+    const layer = (alpha: string, transparent: boolean) =>
+      new THREE.Mesh(
+        triangle(),
+        new THREE.ShaderMaterial({
+          depthTest: false,
+          depthWrite: false,
+          transparent,
+          uniforms: this.u,
+          vertexShader: "void main() { gl_Position = vec4(position.xy, 1., 1.); }",
+          fragmentShader: /* glsl */ `
 ${FLOOD}
 uniform float uStars;
+uniform vec4 uVeil;
 uniform vec3 uHomeA[2], uHomeB[2], uPageA[2], uPageB[2], uHome, uPage, uWipe, uSpot;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec2 p = place();
+  float alpha = ${alpha};
+  if (alpha <= 0.) discard;
   float dusk = darkness(p);
   vec3 home = mix(mix(uHomeA[0], uHomeA[1], dusk), mix(uHomeB[0], uHomeB[1], dusk), flood(p, uHome));
   vec3 page = mix(mix(uPageA[0], uPageA[1], dusk), mix(uPageB[0], uPageB[1], dusk), flood(p, uPage));
@@ -77,12 +85,20 @@ void main() {
     c += uStars * step(.62, hash(cell + 1.)) * twinkle * .75 * (1. - smoothstep(size * .4, size, length(p - at)));
   }
   c += (hash(gl_FragCoord.xy) - .5) / 200.;
-  gl_FragColor = vec4(c, 1.);
+  gl_FragColor = vec4(c, alpha);
 }`,
-      }),
-    )
-    this.mesh.frustumCulled = false
+        }),
+      )
+    this.mesh = layer("1.", false)
     this.mesh.renderOrder = -100
+    this.veil = layer("max(smoothstep(uVeil.y, uVeil.x, p.y), smoothstep(uVeil.z, uVeil.w, p.y))", true)
+    this.veil.renderOrder = 50
+    this.veil.visible = false
+    for (const m of [this.mesh, this.veil]) m.frustumCulled = false
+  }
+  /** Heights in CSS pixels: covered down to the first and clear from the second, then clear to the third and covered from the last. */
+  hide(from: number, to: number, clear: number, covered: number) {
+    this.u.uVeil.value.set(from, to, clear, covered)
   }
   home(a: Room, b: Room, f: Flood) {
     walls(a, this.u.uHomeA)
