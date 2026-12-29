@@ -9,13 +9,16 @@
   padding: clamp(56px, 9vw, 130px) var(--edge) clamp(56px, 9vw, 120px);
 }
 .contact-text p {
-  margin-top: clamp(12px, 2.4svh, 24px);
-  font-size: clamp(18px, 1.7vw, 28px);
+  font-size: clamp(17px, 1.5vw, 26px);
+  text-wrap: balance;
+}
+.contact-text .button {
+  margin-top: clamp(16px, 2.8svh, 28px);
 }
 .email {
   display: block;
   width: fit-content;
-  margin: 0.18em 0 0.28em -0.04em;
+  margin: 0.2em 0 0.26em -0.04em;
   font-size: clamp(28px, min(8.7vw, 24svh), 188px);
   text-decoration: none;
   white-space: nowrap;
@@ -50,11 +53,15 @@
 }
 .fx .contact-text {
   position: absolute;
-  inset: 0 var(--edge) auto;
-  top: 21svh;
+  top: calc(var(--head) + 4.5svh);
+  left: var(--edge);
   padding: 0;
   opacity: 0;
   pointer-events: none;
+}
+/* Beside a whole city it is smaller, and still the largest thing to read. */
+.fx .email {
+  font-size: clamp(28px, min(4.7vw, 10.4svh), 120px);
 }
 .fx .contact-text :is(a, button) {
   pointer-events: auto;
@@ -64,6 +71,103 @@
   inset: auto 0 0;
   padding-top: 70px;
   background: linear-gradient(#08090b00, #08090be6 75%);
+  opacity: 0;
+  pointer-events: none;
+}
+.fx .contact footer:not([data-off]) a {
+  pointer-events: auto;
+}
+
+.city-still {
+  display: block;
+  width: min(100% - 2 * var(--edge), 1400px);
+  height: auto;
+  margin: 0 auto clamp(28px, 4vw, 56px);
+  border-radius: 14px;
+}
+.fx .city-still {
+  display: none;
+}
+
+/* The names stand over their places, where the room puts them. */
+.places {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.place {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 3px 9px 22px;
+  font-size: clamp(14px, 1.04vw, 19px);
+  font-weight: 540;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  color: #b9bfca;
+  opacity: 0;
+  pointer-events: auto;
+  will-change: transform, opacity;
+  transition: color 0.4s;
+}
+.place > i {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 19px;
+  border-radius: 7px;
+  background: #08090bb3;
+}
+.place[data-lit] {
+  color: #fff;
+}
+/* A lamp on a post between the name and its roof. */
+.place::before,
+.place::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+}
+.place::before {
+  bottom: 0;
+  width: 1px;
+  height: 11px;
+  background: linear-gradient(#aeb6c4, #aeb6c433);
+}
+.place::after {
+  bottom: 10px;
+  width: 6px;
+  height: 6px;
+  margin-left: -2.5px;
+  box-sizing: border-box;
+  border: 1.5px solid #8d95a4;
+  border-radius: 50%;
+  background: var(--night);
+  transition: background 0.4s, border-color 0.4s, box-shadow 0.4s;
+}
+.place:is([data-lit], :hover, :focus-visible)::after {
+  border-color: var(--glow);
+  background: var(--glow);
+  box-shadow: 0 0 10px 1px color-mix(in srgb, var(--glow) 70%, transparent);
+}
+.place:is(:hover, :focus-visible) {
+  color: var(--glow);
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.told {
+  position: absolute;
+  left: var(--edge);
+  bottom: 82px;
+  z-index: 1;
+  max-width: 19em;
+  text-wrap: balance;
+  color: var(--quiet);
   opacity: 0;
 }
 @media (hover: hover) {
@@ -76,7 +180,22 @@
     margin-left: 0;
   }
   .fx .contact-text {
-    top: 17svh;
+    top: calc(var(--head) + 3svh);
+    right: var(--edge);
+  }
+  .fx .email {
+    font-size: clamp(26px, min(8.7vw, 9svh), 90px);
+  }
+  .place {
+    font-size: 13.5px;
+  }
+  .told {
+    right: var(--edge);
+    bottom: 112px;
+    max-width: none;
+    font-size: 15px;
+    text-align: center;
+    text-wrap: balance;
   }
   .contact footer {
     padding-bottom: 24px;

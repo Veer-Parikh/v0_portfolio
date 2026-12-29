@@ -1,28 +1,31 @@
 import * as THREE from "three"
+import type { Fan, LightScore } from "./fan"
 import { turn, type View } from "./kit"
 import { record } from "./materials"
 import { clamp, damp, easeInOut, easeOut, mix, smooth } from "./math"
 import type { Prints } from "./prints"
 
 /*
- * The skill disc. In About its rings of text turn beside the introduction; then it comes at
- * the reader until its centre hole is all there is, and in Contact it is a planet's rings.
+ * The skill disc. In About its rings of text turn beside the introduction. Then the lights go down, it
+ * turns side on to be lit, and at last it comes at the reader until its centre hole is all there is.
  */
 
 export type RecordScore = {
   enter: number
-  /** Travel towards and through the hole. */
-  through: number
-  contact: number
-  /** Set where the section scrolls normally: the disc's middle and radius in CSS pixels. */
+  light: LightScore
+  /** Set where About scrolls normally: the disc's middle and radius in CSS pixels. */
   spot: { x: number; y: number; r: number } | null
 }
 
-const tilt = new THREE.Quaternion()
 const TURNS = [0.011, -0.014, 0.017, -0.021, 0.026, -0.032]
+/** Where the light lands, as seen on the disc itself. */
+const LANDS = new THREE.Vector3(0.52, -0.07, 0)
+const at = new THREE.Vector3()
 
 export class SkillDisc {
   readonly mesh: THREE.Mesh
+  /** Where the hole is on screen, in CSS pixels, while the reader is on the way through it. */
+  readonly hole = { x: 0, y: 0, r: 0 }
   private u: Record<string, THREE.IUniform>
   private lit = [0, 0, 0, 0, 0, 0]
   private wave = 2
@@ -42,60 +45,64 @@ export class SkillDisc {
     this.wave = 0.1
   }
 
-  update(dt: number, view: View, score: RecordScore, track: number | null, lamp: THREE.Vector2, sway: number) {
-    const { mesh, u } = this
-    const night = score.through >= 0.985
-    const shown = night ? score.contact > 0.001 : score.enter > 0.001
-    mesh.visible = shown
-    if (!shown) return false
+  update(dt: number, view: View, { enter, light, spot }: RecordScore, fan: Fan, lamp: THREE.Vector2, sway: number) {
+    const { mesh, u, hole } = this
+    const { aside, beam, join, through } = light
+    mesh.visible = enter > 0.001 && through < 1
+    if (!mesh.visible) return false
 
     this.spin = damp(this.spin, sway, 3, dt)
     TURNS.forEach((speed, i) => {
       u.uTurn.value[i] = (u.uTurn.value[i] + speed * dt * (1 + Math.abs(this.spin) * 7)) % 1
-      this.lit[i] = damp(this.lit[i], track === i ? 1 : 0, 9, dt)
+      this.lit[i] = damp(this.lit[i], fan.open[i], 9, dt)
       u.uLit.value[i] = this.lit[i]
     })
     this.wave = Math.min(2, this.wave + dt * 0.85)
     u.uPulse.value = this.wave
 
-    if (night) {
-      // A thin line on the horizon tips open into a set of rings.
-      const e = easeInOut(clamp(score.contact))
-      const size = view.tall ? view.half * 2.5 : Math.min(view.half * 1.12, 7.4)
-      mesh.position.set(view.half * (view.tall ? 0.35 : 0.2), view.tall ? -1.3 : -2.7, -1.2)
-      turn(mesh.quaternion, -1.571 + e * (view.tall ? 0.5 : 0.34) + lamp.y * 0.05 * e, 0, 0)
-      mesh.quaternion.premultiply(turn(tilt, 0, 0, mix(0.02, view.tall ? 0.45 : 0.13, e) + lamp.x * 0.03))
-      mesh.scale.setScalar(size * mix(0.7, 1, e))
-      u.uFade.value = smooth(0, 0.35, score.contact)
-      u.uBeyond.value = 0
-      u.uGlow.value = 1
-      u.uWords.value = 0.42
-      return true
-    }
+    // Beside the introduction.
+    const e = spot ? 1 : easeOut(clamp(enter))
+    let r = spot ? spot.r / view.unit : Math.min(2.18, view.half * 0.4)
+    let x = (spot ? view.x(spot.x) : view.half * 0.495) + (1 - e) * (view.half + 3)
+    // Where the page has carried it off the top, it waits just out of sight.
+    let y = spot ? Math.min(view.y(spot.y), 2.7 + r * 1.2) : 0
+    let tip = -0.1 - lamp.y * 0.16
+    let yaw = -0.3 + lamp.x * 0.26 - (1 - e) * 1.1
 
-    const e = score.spot ? 1 : easeOut(clamp(score.enter))
-    const r = score.spot ? score.spot.r / view.unit : Math.min(2.18, view.half * 0.4)
-    const x = score.spot ? view.x(score.spot.x) : view.half * 0.495
-    const y = score.spot ? view.y(score.spot.y) : 0
-    const q = clamp(score.through)
+    // Side on, where the beam can reach it.
+    const k = easeInOut(clamp(aside))
+    const { disc } = fan
+    x = mix(x, view.x(disc.x), k)
+    y = mix(y, view.y(disc.y), k) + Math.sin(k * Math.PI) * 0.16
+    r = mix(r, disc.r / view.unit, k)
+    tip = mix(tip, 0.08 - lamp.y * 0.03, k)
+    yaw = mix(yaw, (view.tall ? 0.74 : 0.86) + lamp.x * 0.04 - Math.sin(light.focus * 1.1) * 0.05 * light.near, k)
+
+    // Towards the reader, and through the hole.
+    const q = clamp(through)
     const go = q * q * (3 - 2 * q)
+    const middle = easeInOut(clamp(q / 0.55))
     const cover = (Math.hypot(view.half, 2.7) / 0.15) * 1.12
-    const from = score.spot && q > 0 ? 0.08 : r
-    const middle = score.spot && q > 0 ? 1 : easeInOut(clamp(q / 0.55))
-    mesh.position.set(mix(x + (1 - e) * (view.half + 3), 0, middle), mix(y, 0, middle), 0)
-    const still = 1 - middle
-    turn(
-      mesh.quaternion,
-      (-0.1 - lamp.y * 0.16) * still,
-      (-0.3 + lamp.x * 0.26 - (1 - e) * 1.1) * still,
-      (1 - e) * -2.6,
-    )
+    mesh.position.set(mix(x, 0, middle), mix(y, 0, middle), 0)
+    turn(mesh.quaternion, tip * (1 - middle), yaw * (1 - middle), (1 - e) * -2.6)
     // Growth is even to the eye when the size multiplies rather than adds.
-    mesh.scale.setScalar(from * Math.exp(Math.log(cover / from) * go))
-    u.uFade.value = score.spot ? 1 : smooth(0, 0.2, score.enter)
+    const size = r * Math.exp(Math.log(cover / r) * go)
+    mesh.scale.setScalar(size)
+    hole.x = view.px(mesh.position.x)
+    hole.y = view.py(mesh.position.y)
+    hole.r = q > 0 ? 0.15 * size * view.unit : 0
+    u.uFade.value = spot ? 1 : smooth(0, 0.2, enter)
     u.uBeyond.value = smooth(0.02, 0.3, q)
-    u.uGlow.value = 0
-    u.uWords.value = 1 - smooth(0.62, 0.8, q)
+    u.uBeam.value = beam * (1 - join)
+    u.uWords.value = mix(1, 0.15, k) * (1 - smooth(0.62, 0.8, q))
     return true
+  }
+
+  /** Where the light lands, in CSS pixels. */
+  landing(camera: THREE.Camera, view: View, out: { x: number; y: number }) {
+    this.mesh.updateMatrixWorld()
+    at.copy(LANDS).applyMatrix4(this.mesh.matrixWorld).project(camera)
+    out.x = (at.x * 0.5 + 0.5) * view.w
+    out.y = (0.5 - at.y * 0.5) * view.h
   }
 }

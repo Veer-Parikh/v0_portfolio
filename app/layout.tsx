@@ -15,6 +15,7 @@ import "@/components/opening.css"
 import "@/components/work.css"
 import "@/components/experience.css"
 import "@/components/about.css"
+import "@/components/spectrum.css"
 import "@/components/contact.css"
 import "@/components/project.css"
 

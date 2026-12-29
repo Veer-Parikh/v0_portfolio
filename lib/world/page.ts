@@ -2,10 +2,13 @@ import { roles } from "../content"
 import { opening } from "../opening"
 import { projects } from "../projects"
 import { SAID } from "./cues"
-import { ABOUT, clamp, CONTACT, EXPERIENCE, LEAD, OPENING, partAt, riding, roleAt, smooth, STORY, telling, timeline } from "./math"
+import { Fan, type LightScore, type Ray } from "./fan"
+import { ABOUT, clamp, CONTACT, damp, EXPERIENCE, groupAt, LEAD, LIGHT, opened, OPENING, partAt, riding, roleAt, smooth, STORY, telling, timeline } from "./math"
 import type { View } from "./kit"
 import type { Box } from "./nameplate"
 import type { Label } from "./opening"
+import type { Mark } from "./city/city"
+import { settle, type Area, type Tag } from "./city/names"
 
 /*
  * Reads the page's scroll position into a score the room plays from, and moves the page's own
@@ -14,8 +17,8 @@ import type { Label } from "./opening"
 
 export const work = timeline(projects.length)
 
-type Section = "work" | "experience" | "about" | "contact"
-export type Scene = Section | "opening"
+type Section = "work" | "experience" | "about" | "light" | "contact"
+export type Scene = Exclude<Section, "light"> | "opening"
 export type Score = {
   scene: Scene
   /** How far the opening has played, and then how far the page has moved while the shelf holds still. */
@@ -30,7 +33,10 @@ export type Score = {
   /** Which floor is level with the reader's eyes, and how far the passes are aside for the building. */
   ride: number
   aside: number
-  about: { enter: number; leave: number; through: number; spot: { x: number; y: number; r: number } | null }
+  about: { enter: number; leave: number; spot: { x: number; y: number; r: number } | null }
+  light: LightScore
+  /** How far the night city has come up from a map to a skyline, and the words beside it. */
+  tip: number
   contact: number
 }
 
@@ -46,7 +52,9 @@ export const startScore = (): Score => ({
   role: 0,
   ride: -1.5,
   aside: 0,
-  about: { enter: 0, leave: 0, through: 0, spot: null },
+  about: { enter: 0, leave: 0, spot: null },
+  light: { dim: 0, aside: 0, beam: 0, split: 0, near: 0, focus: 0, join: 0, through: 0 },
+  tip: 0,
   contact: 0,
 })
 
@@ -77,11 +85,73 @@ class Text {
   }
 }
 
+/** The name of a tool, at the end of its ray, with the projects that use it. */
+class Name {
+  private at = ""
+  private o = -1
+  private t = -1
+  private used: HTMLElement | null
+  constructor(readonly el: HTMLElement) {
+    this.used = el.querySelector(".used")
+  }
+  set({ x, y, turn, size, show, told }: Ray, largest: number) {
+    const o = Math.round(show * 100) / 100
+    if (o !== this.o) {
+      this.el.style.opacity = String(o)
+      if (o > 0.15 !== this.o > 0.15 || this.o < 0) this.el.toggleAttribute("data-off", o <= 0.15)
+      this.o = o
+    }
+    if (o === 0) return
+    const gap = largest * (0.14 + size * 0.4)
+    const at = `translate(${(x + Math.cos(turn) * gap).toFixed(1)}px,${(y + Math.sin(turn) * gap - largest / 2).toFixed(1)}px) rotate(${turn.toFixed(4)}rad) scale(${size.toFixed(3)})`
+    if (at !== this.at) this.el.style.transform = this.at = at
+    const t = Math.round(told * 50) / 50
+    if (!this.used || t === this.t) return
+    this.used.style.opacity = String(t)
+    if (t > 0.5 !== this.t > 0.5 || this.t < 0) this.used.toggleAttribute("data-off", t <= 0.5)
+    this.t = t
+  }
+  clear() {
+    this.el.style.opacity = this.el.style.transform = ""
+    this.el.removeAttribute("data-off")
+    if (!this.used) return
+    this.used.style.opacity = ""
+    this.used.removeAttribute("data-off")
+  }
+}
+
+/** The name of a place in the night city, standing over its roof. */
+class PlaceName {
+  private at = ""
+  private o = -1
+  /** How much of it shows, as there is room for it. */
+  private room = 0
+  readonly tag: Tag = { x: 0, y: 0, w: 1, h: 1, front: 0 }
+  constructor(readonly el: HTMLElement) {}
+  measure() {
+    this.tag.w = this.el.offsetWidth
+    this.tag.h = this.el.offsetHeight
+  }
+  set(show: number, room: boolean, dt: number) {
+    this.room = damp(this.room, room ? 1 : 0, 9, dt)
+    const { x, y, w, h, front } = this.tag
+    const o = Math.round(show * this.room * (0.8 + 0.2 * smooth(-0.6, 0.2, front)) * 50) / 50
+    if (o !== this.o) {
+      this.el.style.opacity = String(o)
+      if (o > 0.4 !== this.o > 0.4 || this.o < 0) this.el.toggleAttribute("data-off", o <= 0.4)
+      this.o = o
+    }
+    if (o === 0) return
+    const at = `translate(${(x - w / 2).toFixed(1)}px,${(y - h).toFixed(1)}px)`
+    if (at !== this.at) this.el.style.transform = this.at = at
+  }
+}
+
 const ramp = (range: readonly [number, number], v: number) => clamp((v - range[0]) / (range[1] - range[0]))
 
 export class Page {
   private header = new Text(document.querySelector<HTMLElement>(".site-header")!)
-  private top: Record<Section, number> = { work: 0, experience: 0, about: 0, contact: 0 }
+  private top: Record<Section, number> = { work: 0, experience: 0, about: 0, light: 0, contact: 0 }
   /** Where the opening begins. Work's own story starts when it is over. */
   private start = 0
   private vh = 1
@@ -101,9 +171,19 @@ export class Page {
     stops: Text
     experience: Text
     about: Text
+    rays: Name[]
+    bands: Text[]
+    hues: Text
     contact: Text
     footer: Text
   } | null = null
+  /** The names in the city, which are only on the page while the room is running, and the words they keep clear of. */
+  private names: PlaceName[] = []
+  private told: Text | null = null
+  private words: Area[] = []
+  /** Where the light on the skill disc goes, and the name at the end of every ray. */
+  readonly fan = new Fan()
+  private lit = true
   /** Gap left for the shelf, in CSS pixels from the top of the screen. The name's feet, or the words under it. */
   readonly gap = { top: 0, bottom: 1 }
   /** Gap left for the tour between the header and the tallest caption. */
@@ -149,6 +229,9 @@ export class Page {
       stops: find(".stops"),
       experience: find(".experience-text"),
       about: find(".about-text"),
+      rays: [...home.querySelectorAll<HTMLElement>(".ray")].map((el) => new Name(el)),
+      bands: every(".band h3"),
+      hues: find(".hues"),
       contact: find(".contact-text"),
       footer: find(".contact footer"),
     }
@@ -248,6 +331,16 @@ export class Page {
     const surface = document.querySelector<HTMLElement>('[data-surface="record"]')!.getBoundingClientRect()
     this.spot = { top: surface.top + scrollY, height: surface.height }
     this.text = { top: this.spot.top + surface.height, bottom: this.spot.top + surface.height + this.els.about.el.offsetHeight }
+    this.names = [...document.querySelectorAll<HTMLElement>(".place")].map((el, i) => (this.names[i]?.el === el ? this.names[i] : new PlaceName(el)))
+    for (const name of this.names) name.measure()
+    const told = document.querySelector<HTMLElement>(".told")
+    if (told !== (this.told?.el ?? null)) this.told = told && new Text(told)
+    const say = this.els.contact.el
+    this.words = [...(say.children as HTMLCollectionOf<HTMLElement>)].map(({ offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h }) => ({ left: say.offsetLeft + x, top: say.offsetTop + y, right: say.offsetLeft + x + w, bottom: say.offsetTop + y + h }))
+    this.words.push({ left: 0, top: 0, right: view.w, bottom: this.header.el.offsetHeight })
+    this.fan.fit(view.w, view.stage, view.tall, this.header.el.offsetHeight)
+    document.querySelector<HTMLElement>(".bands")!.style.setProperty("--largest", `${this.fan.text.toFixed(2)}px`)
+    this.lit = true
   }
 
   read(y: number, view: View): Score {
@@ -256,15 +349,25 @@ export class Page {
     const v = (y - this.start) / vh
     const e = (y - top.experience) / vh
     const a = (y - top.about) / vh
+    const l = (y - top.light) / vh
     const c = (y - top.contact) / vh
-    const about = { enter: ramp(ABOUT.in, a), leave: ramp(ABOUT.leave, a), through: ramp(ABOUT.through, a), spot: null } as Score["about"]
+    const about = { enter: ramp(ABOUT.in, a), leave: ramp(ABOUT.leave, a), spot: null } as Score["about"]
+    const light = {
+      dim: ramp(LIGHT.dim, l),
+      aside: ramp(LIGHT.aside, l),
+      beam: ramp(LIGHT.beam, l),
+      split: ramp(LIGHT.split, l),
+      near: smooth(LIGHT.near[0], LIGHT.near[1], l),
+      focus: opened(l),
+      join: ramp(LIGHT.join, l),
+      through: ramp(LIGHT.through, l),
+    }
     if (this.flow) {
-      about.through = clamp((c + 1.2) / 1.17)
       about.leave = 0
       const middle = this.spot.top + this.spot.height / 2 - y
       const r = Math.min(view.w * 0.43, this.spot.height * 0.45)
       const near = middle > -r * 1.2 && middle < view.h + r * 1.2
-      about.enter = near || about.through > 0 ? 1 : 0
+      about.enter = near || light.aside > 0 ? 1 : 0
       about.spot = { x: view.w / 2, y: middle, r }
     }
     this.behind(this.flow && y > this.text.top - this.tour.top && y < this.text.bottom)
@@ -278,6 +381,8 @@ export class Page {
       role: clamp(Math.floor((e - EXPERIENCE.first) / EXPERIENCE.step), 0, roles.length - 1),
       ...riding(e, roles.length),
       about,
+      light,
+      tip: ramp(CONTACT.tip, c),
       contact: ramp(CONTACT.in, c),
     }
   }
@@ -305,9 +410,32 @@ export class Page {
     if (this.flow) els.about.set(1)
     else els.about.set(Math.min(smooth(0.35, 0.95, s.about.enter), 1 - s.about.leave), 46 * (1 - smooth(0.3, 1, s.about.enter)) - 60 * s.about.leave)
     // Nothing but the view while passing through the disc.
-    this.header.set(1 - smooth(0.12, 0.3, s.about.through) * (1 - smooth(0.92, 1, s.about.through)))
+    this.header.set(1 - smooth(0.12, 0.3, s.light.through) * (1 - smooth(0.92, 1, s.light.through)))
+    const lit = s.light.split > 0 && s.light.join < 1
+    if (lit || this.lit) {
+      const { rays, open, text } = this.fan
+      els.rays.forEach((t, i) => t.set(rays[i], text))
+      els.bands.forEach((t, i) => t.set(smooth(0.45, 1, open[i]), (i - s.light.focus) * 46))
+      els.hues.set(smooth(0.5, 1, s.light.near) * (1 - smooth(0, 0.5, s.light.join)))
+    }
+    this.lit = lit
     els.contact.set(smooth(0.12, 0.7, s.contact), 40 * (1 - smooth(0.1, 0.9, s.contact)))
     els.footer.set(smooth(0.45, 0.95, s.contact))
+    this.told?.set(smooth(0.6, 1, s.contact))
+  }
+
+  /** Put the name of every place in the city over it. */
+  mark(marks: readonly Mark[], first: number | null, tall: boolean, dt: number, w: number) {
+    // The page draws them a moment after the room is running.
+    if (this.names.length !== marks.length) return
+    this.names.forEach(({ tag }, i) => {
+      const { x, y, front } = marks[i]
+      const side = tag.w / 2 + 6
+      Object.assign(tag, { x: tall ? clamp(x, side, w - side) : x, y, front })
+    })
+    const tags = this.names.map((n) => n.tag)
+    const room = settle(tags, this.words, first)
+    this.names.forEach((n, i) => n.set(marks[i].show, room[i], dt))
   }
 
   /** Put each label beside its part of the player. */
@@ -323,6 +451,9 @@ export class Page {
   }
   roleTop(i: number) {
     return this.top.experience + roleAt(i) * this.vh
+  }
+  groupTop(i: number) {
+    return this.top.light + groupAt(i) * this.vh
   }
   /** Where to scroll so that an element can be seen, or null if it already can. */
   revealing(el: Element, s: Score, y: number): number | null {
@@ -340,6 +471,12 @@ export class Page {
     if (el.closest(".stops")) return s.unbox < 1 ? this.stationTop(0) : null
     if (el.closest(".experience")) return s.enter < 1 || s.leave > 0 ? this.roleTop(0) : null
     if (el.closest(".about")) return !this.flow && (s.about.enter < 1 || s.about.leave > 0) ? this.top.about + 0.4 * this.vh : null
+    const band = el.closest(".band")
+    if (band) {
+      const i = [...band.parentElement!.children].indexOf(band)
+      return this.fan.open[i] < 0.95 ? this.groupTop(i) : null
+    }
+    if (el.closest(".hues")) return s.light.near < 1 || s.light.join > 0 ? this.groupTop(0) : null
     if (el.closest(".contact")) return s.contact < 1 ? this.top.contact + CONTACT.hold * this.vh : null
     return null
   }

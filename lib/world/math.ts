@@ -88,8 +88,27 @@ export function timeline(count: number) {
 
 /** The held screens after Work, in viewport heights from the top of each section. */
 export const EXPERIENCE = { in: [-0.5, 0.08], gather: [0.16, 0.56], first: 0.5, step: 0.62, spread: [4.22, 4.62], out: [4.62, 5.12], hold: 5.12 } as const
-export const ABOUT = { in: [-0.42, 0.12], leave: [0.72, 1.02], through: [0.78, 2.15], hold: 2.15 } as const
-export const CONTACT = { in: [-0.06, 0.34], hold: 0.42 } as const
+export const ABOUT = { in: [-0.42, 0.12], leave: [0.5, 0.74], hold: 1 } as const
+/** The light on the skill disc: it goes dark, a beam comes in, and every group of tools opens in turn. */
+const GROUPS = 6
+const OPENED = { first: 1.14, step: 0.52 } as const
+const FOLD = OPENED.first + GROUPS * OPENED.step
+export const LIGHT = {
+  dim: [-0.42, -0.06],
+  aside: [-0.36, 0.12],
+  beam: [0.02, 0.2],
+  split: [0.18, 0.72],
+  near: [0.92, 1.16],
+  ...OPENED,
+  join: [FOLD - 0.02, FOLD + 0.26],
+  through: [FOLD + 0.22, FOLD + 1.55],
+  hold: FOLD + 1.55,
+} as const
+/** Scroll position at which a group of tools is open, and which one is. */
+export const groupAt = (i: number) => LIGHT.first + (i + 0.5) * LIGHT.step
+export const opened = (v: number) => dwell(clamp((v - LIGHT.first) / LIGHT.step - 0.5, 0, GROUPS - 1), 0.24)
+/** The night city: through the hole it is a map, which tips over into a skyline before the words come in beside it. */
+export const CONTACT = { tip: [-0.42, 0.62], in: [0.3, 0.68], hold: 1 } as const
 /** Scroll position at which a role is on show. */
 export const roleAt = (i: number) => EXPERIENCE.first + (i + 0.5) * EXPERIENCE.step
 /**

@@ -7,6 +7,8 @@ import { HOME, NIGHT, page as plain, rooms, type Room } from "../rooms"
 import { CRAMPED, PORTRAIT } from "../screen"
 import { getStage, setStage, subscribe, type Stage } from "../stage"
 import { getTheme, showWith, tint, type Theme } from "../theme"
+import { tools } from "../tools"
+import { OFFICE, places, visit, visited } from "../places"
 import { Collection, sameMode, type Mode } from "./collection"
 import { Edge, Ground, Shadows, type Flood } from "./ground"
 import { DISTANCE, TALL, View } from "./kit"
@@ -21,7 +23,9 @@ import { Passes } from "./passes"
 import { URGENT } from "./press"
 import { Prints } from "./prints"
 import { SkillDisc } from "./record"
+import { Spectrum } from "./spectrum"
 import { reachedAt, Sweep } from "./sweep"
+import type { City } from "./city/city"
 import type { Tower } from "./floors/tower"
 import { Teller } from "./tales/teller"
 import { Words } from "./words"
@@ -86,9 +90,10 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   await breathe()
   const passes = new Passes(prints)
   const skill = new SkillDisc(prints)
+  const spectrum = new Spectrum()
   await breathe()
   const act = perform(opening, prints)
-  scene.add(act.group, ground.mesh, ground.veil, shadows.mesh, letters.group, name.group, collection.group, passes.group, skill.mesh, edge.mesh)
+  scene.add(act.group, ground.mesh, ground.veil, shadows.mesh, letters.group, name.group, collection.group, passes.group, skill.mesh, spectrum.group, edge.mesh)
   const scenes = act.inside ? [scene, act.inside] : [scene]
 
   const teller = new Teller(renderer, () => wake())
@@ -111,6 +116,27 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     } catch (error) {
       // The passes are still there to look at.
       console.warn("The building could not be built.", error)
+    }
+  }
+
+  /** The night city at the end of the page, in the same way. */
+  let city: City | null = null
+  let founded = false
+  async function settle() {
+    if (founded) return
+    founded = true
+    try {
+      const { City } = await import("./city/city")
+      const made = new City()
+      await breathe()
+      await made.prepare(renderer, camera, scene)
+      if (gone()) return made.dispose()
+      city = made
+      scene.add(made.group)
+      remeasure()
+    } catch (error) {
+      // There are still the stars.
+      console.warn("The city could not be built.", error)
     }
   }
 
@@ -175,6 +201,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     collection.fit(view, view.tall ? top : gapUnder(top, bottom), bottom, view.y(page.tour.top), view.y(page.tour.bottom))
     const beside = passes.fit(view, page.tour.top, view.y(page.rack), page.hall)
     tower?.fit(view, page.hall, beside)
+    city?.fit(view)
     const { top: head, bottom: words } = page.hall
     ground.hide(head * 0.85, head * 1.55, view.tall ? words - 46 : view.h * 2, view.tall ? words - 8 : view.h * 2 + 1)
     name.fit(view, page.name, page.titled)
@@ -192,6 +219,11 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   let homeScroll: number | null = null
   const shelfAt = () => (document.getElementById("work")?.getBoundingClientRect().top ?? 0) + scrollY
   let sway = 0
+  /** The tool whose ray is singled out, or the last one that was, and how far. */
+  let pick: number | null = null
+  let picked = 0
+  /** Seconds the reader has spent with the roles, until the office counts as visited. */
+  let read = 0
   /** How far the passes have moved over for their building. */
   let aside = 0
   let lastY = scrollY
@@ -205,6 +237,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   const lit = { x: 0, y: 0 }
   const words = new Words()
   const lamp = new THREE.Vector2(-0.35, 0.35)
+  const beam = new THREE.Vector3()
   const aim = new THREE.Vector2(-0.35, 0.35)
   let steered = -10
   /** How far the reader's own viewpoint follows the pointer: not at all when it has been left alone. */
@@ -259,8 +292,15 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       f.x = view.px(p.x, p.z)
       f.y = view.py(p.y, p.z)
     }
-    if (s.about.through >= 0.985) a = b = NIGHT
-    else if (s.exit > 0) {
+    const { dim } = s.light
+    if (dim >= 1) a = b = NIGHT
+    else if (dim > 0) {
+      // The light draws in around the disc and goes out.
+      a = NIGHT
+      t = 1 - dim
+      f.x = view.px(skill.mesh.position.x)
+      f.y = view.py(skill.mesh.position.y)
+    } else if (s.exit > 0) {
       a = rooms[n - 1]
       t = smooth(0.12, 0.9, s.exit)
       f.x = view.w * 1.15
@@ -279,7 +319,9 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     f.r = t <= 0 ? 0 : t >= 1 ? reach(f) * 1.2 : t ** 1.5 * reach(f)
     ground.home(a, b, f)
     for (const k of ["light", "dark"] as const) mixed[k].set(a[k].wall).lerp(second.set(b[k].wall), t)
-    return { room: t > 0.5 ? b : a, night: a === NIGHT }
+    // As the lights go down, the header is in the dark once the last of them no longer reaches it.
+    const there = dim > 0 ? Math.hypot(f.x - view.w / 2, f.y - 38) < f.r : t > 0.5
+    return { room: there ? b : a, night: dim > 0.6 }
   }
 
   /** The header, and the browser's own bars, take the colour of the room they are in. */
@@ -337,7 +379,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     }
     lights.to(getTheme(), 1)
     // Contact looks the same in either light, so its rings answer instead.
-    if (worn === NIGHT) skill.pulse()
+    if (worn === NIGHT) city?.pulse()
     wake()
   }
 
@@ -371,11 +413,18 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       score = page.read(y, view)
       if (stage.wanted) {
         const { kind, index } = stage.wanted
-        glide.to(kind === "station" ? page.stationTop(index) : page.roleTop(index))
+        glide.to(kind === "station" ? page.stationTop(index) : kind === "group" ? page.groupTop(index) : page.roleTop(index))
         setStage({ wanted: null })
       }
       const station = score.unbox < 0.9 || score.exit > 0.3 ? null : Math.round(dwell(score.station))
-      setStage({ scene: score.scene, station, role: score.role })
+      const group = score.light.near > 0.5 && score.light.join < 0.5 ? Math.round(score.light.focus) : null
+      setStage({ scene: score.scene, station, role: score.role, group })
+      // Only one that is open can be singled out.
+      const tool = stage.tool !== null && page.fan.open[tools[stage.tool].group] > 0.6 ? stage.tool : null
+      if (tool !== null) pick = tool
+      picked = damp(picked, tool === null ? 0 : 1, 9, dt)
+      if (Math.abs(picked - (tool === null ? 0 : 1)) > 0.004) wake()
+      page.fan.update(score.light, pick, picked)
       if (root.dataset.scene !== score.scene) root.dataset.scene = score.scene
       page.paint(score)
     } else if (!home && stage.scene) {
@@ -397,6 +446,11 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     sideways = damp(sideways, led ? 1 : 0, 3, dt)
     camera.position.set(lamp.x * 0.24 * sideways, lamp.y * 0.13 * sideways, DISTANCE)
     camera.lookAt(0, 0, 0)
+    if (home && score.light.beam > 0) {
+      // The beam is the only lamp there is now.
+      const { x, y } = page.fan.lamp
+      light.uLamp.value.lerp(beam.set(view.x(x), view.y(y), 1.6), score.light.beam * (1 - score.light.join))
+    }
 
     // The shelf waits for the opening to end, and leaves again if the reader goes back into it.
     const playing = home && score.opening < 1
@@ -447,8 +501,23 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     if (stage.pulse !== pulses) {
       pulses = stage.pulse
       skill.pulse()
+      city?.pulse()
     }
-    if (skill.update(dt, view, { enter: 0, through: 0, contact: score.contact, spot: null, ...(s ? s.about : {}) , ...(s ? {} : { contact: 0 }) }, stage.track, lamp, sway)) busy = true
+    if (skill.update(dt, view, { enter: s?.about.enter ?? 0, light: score.light, spot: score.about.spot }, page.fan, lamp, sway)) {
+      busy = true
+      camera.updateMatrixWorld()
+      skill.landing(camera, view, spectrum.at)
+      spectrum.update(score.light, page.fan)
+    } else spectrum.group.visible = false
+    if (here && score.enter >= 1 && score.leave === 0 && read < 1.5 && (read += dt) >= 1.5) setStage({ lit: visit(OFFICE) })
+    if (here && score.enter > 0.5) settle()
+    if (city) {
+      if (stage.place === null) city.face(null)
+      if (city.update(dt, view, camera, { on: here, through: score.light.through, hole: skill.hole, tip: score.tip, lit: stage.lit, place: stage.place })) {
+        busy = true
+        if (here) page.mark(city.marks, stage.place, view.tall, dt, view.w)
+      }
+    }
 
     shadows.begin()
     collection.shadows(shadows, score, view)
@@ -479,7 +548,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     night = damp(night, outside ? 1 : 0, outside ? 7 : 9, dt)
     light.uNight.value = night
     dress(wipe.v > 0.5 ? (spread > 0.5 ? over : under) : playing && act.night ? NIGHT : at.room)
-    ground.spot((lamp.x * 0.5 + 0.5) * view.w, (0.5 - lamp.y * 0.5) * view.h, view.h * 0.62, smooth(0.6, 1, night) * smooth(0, 0.5, score.contact))
+    ground.spot((lamp.x * 0.5 + 0.5) * view.w, (0.5 - lamp.y * 0.5) * view.h, view.h * 0.62, smooth(0.6, 1, night) * smooth(0, 0.5, score.tip))
 
     // Light.
     const turned = lights.spread
@@ -554,12 +623,22 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     if (kind === "case" && mode.kind === "project" && teller.shown < 0.5) return { type: "shown" as const, on: collection.pick(ray) !== null || collection.hits(collection.subject.disc, ray) }
     return null
   }
+  /** The place in the city under the pointer. */
+  const placeAt = (kind: string, e: PointerEvent) => (kind === "city" && city && score.contact > 0.5 ? city.pick(e.clientX, e.clientY, view, camera) : null)
   function point(j: number | null) {
     pointed = j !== null
     if (hovered === j) return
     hovered = j
     collection.hover = j
     setStage({ hover: j === null ? null : collection.cases[j].project })
+  }
+
+  /** The place in the city that the pointer itself is over, rather than its name. */
+  let over: number | null = null
+  function visiting(i: number | null) {
+    if (over === i) return
+    over = i
+    setStage({ place: i })
   }
 
   const onDown = (e: PointerEvent) => {
@@ -589,7 +668,9 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
         h.moved = true
         if (h.kind === "work" || h.kind === "case") collection.dragging = true
         if (h.kind === "case" && teller.shown > 0.5) teller.held = true
+        if (h.kind === "city" && city) city.held = true
         point(null)
+        visiting(null)
         h.el.style.cursor = "grabbing"
       }
       if (h.moved) {
@@ -597,7 +678,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
         else if (h.kind === "work" && score.unbox < 0.03) {
           const slots = collection.drag(dx, view)
           h.speed = damp(h.speed, slots / seconds, 18, seconds)
-        } else if (teller.held) teller.drag(dx, seconds)
+        } else if (h.kind === "city") city?.drag(dx, seconds)
+        else if (teller.held) teller.drag(dx, seconds)
         else if (h.kind === "case") {
           const o = collection.orbit
           o.yaw += dx * 0.0085
@@ -615,20 +697,25 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     const el = surfaceOf(e)
     if (!el) {
       if (pointed) point(null)
+      if (e.target instanceof Element && e.target.closest(".place")) over = null
+      else visiting(null)
       return
     }
     const hit = under(el.dataset.surface!, e)
     if (hit?.type === "case") point(hit.j)
     else if (pointed) point(null)
+    const found = placeAt(el.dataset.surface!, e)
+    visiting(found)
     const hot =
-      (hit?.type === "case" && hit.j !== null) || hit?.type === "tour" || (hit?.type === "pass" && hit.hit) || (hit?.type === "shown" && hit.on)
-    el.style.cursor = hot ? "pointer" : el.dataset.surface === "work" && score.unbox < 0.03 && (score.opening === 1 || act.drag) ? "grab" : el.dataset.surface === "case" && teller.shown > 0.5 ? "grab" : ""
+      (hit?.type === "case" && hit.j !== null) || hit?.type === "tour" || (hit?.type === "pass" && hit.hit) || (hit?.type === "shown" && hit.on) || found !== null
+    el.style.cursor = hot ? "pointer" : el.dataset.surface === "work" && score.unbox < 0.03 && (score.opening === 1 || act.drag) ? "grab" : (el.dataset.surface === "case" && teller.shown > 0.5) || (el.dataset.surface === "city" && score.contact > 0.5) ? "grab" : ""
   }
   const onUp = (e: PointerEvent) => {
     if (!hold || hold.id !== e.pointerId) return
     const h = hold
     hold = null
     collection.dragging = teller.held = false
+    if (city) city.held = false
     h.el.style.cursor = ""
     const stale = e.timeStamp - h.t > 80
     if (h.pass) passes.drop(h.pass.i)
@@ -639,6 +726,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   }
   function click(h: Hold, e: PointerEvent) {
     const hit = under(h.kind, e)
+    const found = placeAt(h.kind, e)
     if (hit?.type === "case" && hit.j !== null) {
       const index = collection.cases[hit.j].project
       point(null)
@@ -650,6 +738,11 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       if (hit.hit.i === score.role) passes.flip(hit.hit.i)
       else glide.to(page.roleTop(hit.hit.i))
     } else if (hit?.type === "shown" && hit.on) collection.takeOut()
+    else if (found !== null) {
+      const { project } = places[found]
+      if (project === null) glide.toAnchor("experience")
+      else go(`/work/${projects[project].slug}`, { opening: project })
+    }
   }
 
   const onKey = (e: KeyboardEvent) => {
@@ -664,6 +757,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   const onFocus = (e: FocusEvent) => {
     const el = e.target
     if (mode.kind === "missing" || !(el instanceof Element) || !el.matches(":focus-visible")) return
+    const name = el.closest(".places li")
+    if (name) city?.face([...name.parentElement!.children].indexOf(name))
     requestAnimationFrame(() => {
       const top = page.revealing(el, mode.kind === "home" ? page.read(scrollY, view) : score, scrollY)
       if (top !== null) glide.to(top)
@@ -690,11 +785,13 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       current = path
       place = placeOf(path)
       page.collect()
-      setStage({ hover: null })
-      hovered = null
+      setStage({ hover: null, place: null, tool: null, lit: place.kind === "project" ? visit(place.index) : visited() })
+      hovered = over = null
       pointed = false
       // Someone who came straight to a project goes back to the shelf, not to what comes before it.
       if (place.kind === "home" && getStage().returning) scrollTo(0, homeScroll ?? shelfAt())
+      // A link can lead right into the page, without any scrolling to remember it by.
+      if (place.kind === "home" && scrollY > 0) homeScroll = scrollY
       glide.settle()
       lastY = scrollY
       resize()

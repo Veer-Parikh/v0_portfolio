@@ -17,9 +17,13 @@ export type Stage = {
   /** Role on show, and its pass at the front of the rack. */
   role: number
   /** Place the reader asked for from the page, until the room has taken them there. */
-  wanted: { kind: "station" | "role" | "part"; index: number } | null
-  /** Skill group being pointed at. */
-  track: number | null
+  wanted: { kind: "station" | "role" | "part" | "group"; index: number } | null
+  /** Group of tools whose light is open, and the one tool that is pointed at. */
+  group: number | null
+  tool: number | null
+  /** Places in the night city that have been visited, one bit each, and the one that is pointed at. */
+  lit: number
+  place: number | null
   /** Goes up by one each time light should run through the rings. */
   pulse: number
   /** Going back to the shelf from a project, so return to where it was left. */
@@ -36,7 +40,10 @@ let state: Stage = {
   station: null,
   role: 0,
   wanted: null,
-  track: null,
+  group: null,
+  tool: null,
+  lit: 0,
+  place: null,
   pulse: 0,
   returning: false,
   opening: null,

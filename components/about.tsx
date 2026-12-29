@@ -1,12 +1,8 @@
-"use client"
-
 import type { CSSProperties } from "react"
-import { education, introduction, recognition, skills } from "@/lib/content"
-import { setStage, useStage } from "@/lib/stage"
+import { education, introduction, recognition } from "@/lib/content"
 import { ABOUT, at } from "@/lib/world/math"
 
 export default function About() {
-  const track = useStage((s) => s.track)
   return (
     <section
       className="about"
@@ -23,17 +19,6 @@ export default function About() {
           </h2>
           <p className="lead">{introduction}</p>
           <dl className="facts">
-            {skills.map((g, i) => (
-              <div
-                key={g.group}
-                data-on={track === i || undefined}
-                onPointerEnter={() => setStage({ track: i })}
-                onPointerLeave={() => setStage({ track: null })}
-              >
-                <dt>{g.group}</dt>
-                <dd>{g.items.join(", ")}</dd>
-              </div>
-            ))}
             <div>
               <dt>Education</dt>
               <dd>

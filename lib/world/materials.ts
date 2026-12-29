@@ -352,21 +352,21 @@ export const record = (text: Print) =>
 uniform sampler2D uText;
 uniform float uTurn[6];
 uniform float uLit[6];
-uniform float uWords, uFade, uBeyond, uPulse, uGlow;
+uniform float uWords, uFade, uBeyond, uPulse, uBeam;
 ${DISC}
 void main() {
   float r = length(vLocal.xy);
   float aa = fwidth(r) * .75;
   float body = (1. - smoothstep(1. - aa, 1. + aa, r)) * smoothstep(.15 - aa, .15 + aa, r);
-  float hole = (1. - smoothstep(.15 - aa, .15 + aa, r)) * uBeyond;
-  if (body + hole < .002) discard;
+  if (body < .002) discard;
   mat3 m = mat3(modelMatrix);
   vec3 radial = normalize(m * vec3(vLocal.xy / max(r, 1e-4), 0.));
   vec3 n = normalize(vNormal);
   vec3 groove = cross(n, radial);
   vec3 v = normalize(cameraPosition - vPos);
   vec3 h = reflect(-v, n);
-  vec3 g = grating(v, radial, groove, 26.);
+  // In the beam the colours run right round it.
+  vec3 g = grating(v, radial, groove, mix(26., 7., uBeam));
   float data = smoothstep(.36 - aa, .36 + aa, r);
   vec3 seen = studio(h, .08);
 
@@ -384,11 +384,12 @@ void main() {
   float wave = exp(-pow((r - uPulse) * 13., 2.));
   vec3 c = vec3(.0085, .009, .011) * shade(n, vPos)
     + seen * (fresnel(dot(n, v), .05) + .035)
-    + g * mix(.04, .15 + lit * .25 + uGlow * .5 + uBeyond * .3, data)
+    + g * mix(.04, .15 + lit * .25 * (1. - uBeam) + uBeam * .62 + uBeyond * .3, data)
     + glint(h, vPos, 90.) * .12;
   c *= 1. - gap * inRing * .55;
-  c = mix(c, vec3(mix(.46, 1., lit)), word * mix(.86, 1., lit));
+  c = mix(c, vec3(mix(.46, 1., lit * (1. - uBeam * .5))), word * mix(.86, 1., lit));
   c += (g * 1.6 + .16) * wave * data;
+  c += vec3(.5, .52, .6) * (.12 + g) * exp(-pow((r - .988) * 110., 2.)) * uBeam;
   // Going through the hole, its rim lights up like an eclipse.
   float rim = clamp((r - .15) / .085, 0., 1.);
   float line = .5 + .5 * sin(r * 1100.);
@@ -397,8 +398,7 @@ void main() {
   hub += textureLod(uSpectrum, vec2(mix(410., 660., rim) / 3400., .5), 0.).rgb * exp(-rim * 2.6) * uBeyond * 1.5 * line;
   c = mix(c, hub, 1. - smoothstep(.235 - aa, .235 + aa, r));
   float a = body * uFade;
-  vec3 night = vec3(.0312, .0353, .0431);
-  gl_FragColor = vec4(display(c) * a + night * hole, a + hole);
+  gl_FragColor = vec4(display(c) * a, a);
 }`,
     {
       uText: text,
@@ -408,7 +408,7 @@ void main() {
       uFade: { value: 1 },
       uBeyond: { value: 0 },
       uPulse: { value: -1 },
-      uGlow: { value: 0 },
+      uBeam: { value: 0 },
     },
     { ...clear, depthWrite: false },
   )
