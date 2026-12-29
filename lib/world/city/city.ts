@@ -1,11 +1,12 @@
 import * as THREE from "three"
 import { roles } from "../../content"
-import { isLit, places } from "../../places"
+import { EXCHANGE, isLit, places } from "../../places"
 import { View } from "../kit"
 import { light, LIGHT } from "../light"
 import { DISC } from "../materials"
 import { clamp, damp, easeInOut, mix, smooth, wrap } from "../math"
-import { angleOf, build, EDGE, HOLE, KIND, PLACES, RING, ROADS, TOPS } from "./plan"
+import type { Area } from "./names"
+import { angleOf, build, CENTRE, EDGE, HOLE, KIND, PEAK, PLACES, RING, ROADS, SIGN, TOPS } from "./plan"
 
 /*
  * The night city on its disc, a black mirror. It is one model drawn twice, the second time upside down for
@@ -21,7 +22,7 @@ export type CityScore = {
   through: number
   hole: { x: number; y: number; r: number }
   tip: number
-  /** The places that have been visited, one bit each, and the one that is pointed at. */
+  /** The places that have been visited, one bit each, and the one that is pointed at, which can be the one in the middle. */
   lit: number
   place: number | null
 }
@@ -30,6 +31,9 @@ export type Mark = { x: number; y: number; front: number; show: number }
 
 const list = (values: readonly number[]) => values.map((v) => v.toFixed(4)).join(", ")
 const spots = Array.from({ length: PLACES }, (_, i) => `vec2(${(Math.sin(angleOf(i)) * RING).toFixed(3)}, ${(Math.cos(angleOf(i)) * RING).toFixed(3)})`).join(", ")
+
+/** The places, and the one in the middle. */
+const ALL = PLACES + 1
 
 const TOOLS = /* glsl */ `
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -41,9 +45,9 @@ const vec3 WARM = vec3(1., .66, .3), PALE = vec3(1., .86, .64), COOL = vec3(.62,
 const CITY_VERTEX = /* glsl */ `
 attribute vec4 aWall, aInfo;
 attribute vec3 aTint;
-uniform float uLit[${PLACES}], uRise, uFlip;
+uniform float uLit[${ALL}], uRise, uFlip;
 uniform vec2 uShift;
-uniform vec3 uGlow[${PLACES}];
+uniform vec3 uGlow[${ALL}];
 varying vec3 vP, vN, vTint;
 varying vec2 vAt;
 varying float vHigh;
@@ -89,6 +93,25 @@ float hand(vec2 q, float a, float far, float thick) {
   float along = dot(q, to);
   return step(-.12, along) * step(along, far) * (1. - smoothstep(thick * .6, thick, abs(dot(q, vec2(to.y, -to.x)))));
 }
+/*
+ * The logo of MCX, as drawn: 410 wide and 105 high, from 44 at the left and 0 at the top. How much of a pixel
+ * this wide is in the blue of the M and the X, and in the red of the C.
+ */
+vec2 logo(vec2 p, float wide) {
+  float y = p.y - 3., band = abs(p.y - 52.5) - 49.5;
+  float a = abs(p.x - 118.5);
+  float m = max(max(band, a - 74.5), max((17.5 - .2966 * y - a) * .9587, min(38.5 - a, (a - 45.5 + .3 * p.y) * .9578)));
+  float b = abs(p.x - 388.7);
+  float x = max(band, p.y < 50.7
+    ? max((b - 60.3 + .798 * y) * .7817, (13.5 - .66 * y - b) * .8346)
+    : max((b - 23.4 - .844 * (p.y - 50.7)) * .7642, (.69 * (p.y - 76.) - b) * .8231));
+  vec2 q = pow(abs(p - vec2(268., 52.5)) / vec2(67., 52.5), vec2(2.45));
+  float c = (pow(q.x + q.y, 1. / 2.45) - 1.) * 57.;
+  c = max(c, (1. - length((p - vec2(267.5, 52.)) / vec2(25.5, 27.))) * 26.);
+  c = max(c, min(p.x - 268., 8.75 - abs(p.y - 53.75)));
+  return clamp(.5 - vec2(min(m, x), c) / wide, 0., 1.);
+}
+const vec3 LOGO_BLUE = vec3(0., .0382, .1981), LOGO_RED = vec3(.847, .0116, .0176);
 /* Windows come on one after another as a place is lit. A few are on whatever happens. */
 vec3 windows(vec2 at, vec2 size, vec2 px, float seed, float lit) {
   vec2 n = max(floor((size - .04) / vec2(.15, .19)), 1.);
@@ -185,10 +208,41 @@ void main() {
     float seams = cover(at.y, .1, .125, px.y) + cover(at.y, size.y - .125, size.y - .1, px.y);
     glow = vGlow * (hole * mix(.06, 1.7, lit) + (ring + seams * .5) * mix(.05, .75, lit));
     c *= 1. - hole * .8;
+  } else if (kind == ${KIND.glass}) {
+    // Offices behind dark glass, seven floors of them over the lobby, between the pale bands.
+    float u = at.x / size.x, w = px.x / size.x;
+    float pale = size.x > 1.9 ? cover(u, 0., .03, w) + cover(u, .25, .42, w) + cover(u, .9, 1., w) : cover(u, 0., .1, w) + cover(u, .9, 1., w);
+    float k = (at.y - .78) / .377, level = floor(k), f = fract(k), h = px.y / .377;
+    float panes = floor(size.x / .115), pane = u * panes, id = floor(pane / 2.);
+    float on = step(hash(vec2(id + seed * 71., level + 2.)), .8);
+    vec3 room = mix(PALE, COOL, .1 + .6 * hash(vec2(level, id * 3.1))) * (.3 + .72 * hash(vec2(id, level * 1.3 + seed)) * (.5 + .7 * f)) * on;
+    room *= cover(f, .2, .94, h) * mix(cover(fract(pane), .07, .93, w * panes), .86, smoothstep(.5, 1.2, w * panes));
+    // Whoever is in is seen from the street through the lobby.
+    vec3 lobby = vec3(1., .74, .42) * (.5 + .5 * smoothstep(0., .4, at.y)) * cover(fract(u * 9.), .04, .96, w * 9.);
+    float up = step(.6, at.y);
+    pale *= up;
+    glow = mix(lobby, room, up) * (1. - pale) * lit;
+    // The bands are lit from below, and the glass between them is nearly black.
+    c = mix(c * .22, c * 1.25 + vTint * vec3(.95, .97, 1.) * (.05 + .3 * exp(-(at.y - .78) * .85)) * lit, pale);
+    c += vTint * .1 * cover(f, .02, .13, h) * up * (1. - pale);
+  } else if (kind == ${KIND.fascia} || kind == ${KIND.sign}) {
+    bool top = kind == ${KIND.sign};
+    // The one at the top is a box of light, the one over the lobby a band with lamps shining on it.
+    float across = size.x * (top ? .86 : .46), by = 410. / across;
+    vec2 ink = logo(vec2(249. + (at.x - size.x * .5) * by, 52.5 - (at.y - size.y * .5) * by), px.x * by);
+    vec3 board = top ? vec3(.9, .93, .97) * (.86 + .14 * at.y / size.y) : vTint * (.2 + .34 * smoothstep(.0, 1., at.y / size.y));
+    vec3 blue = top ? LOGO_BLUE : LOGO_BLUE * .9;
+    c = mix(c, mix(mix(board, blue, ink.x), LOGO_RED, ink.y), lit);
+    // In the mirror it is a gleam. Half a logo between two houses would look like a mistake.
+    if (uFlip < 0.) c = vec3(.1, .13, .2) * lit;
+  } else if (kind == ${KIND.plaza}) {
+    float r = length(vP.xz);
+    c *= .5;
+    glow = vec3(1., .74, .44) * lit * (.16 * smoothstep(1.4, .9, r) + .9 * exp(-pow((r - 1.3) / max(.014, fwidth(r) * .6), 2.)) * .5);
   } else if (kind == ${KIND.lamp}) glow = mix(vTint, mix(vGlow, PALE, .4), .6) * mix(.12, 1.9, lit);
 
   // Every edge catches a little of the moon, like the lines of a drawing.
-  if (kind < ${KIND.land} || kind == ${KIND.lock}) {
+  if (kind < ${KIND.land} || kind == ${KIND.lock} || kind == ${KIND.glass} || kind == ${KIND.fascia}) {
     vec2 away = min(at, size - at);
     vec2 line = 1. - smoothstep(px * .4, px * 1.4, away);
     vec2 room = smoothstep(vec2(4.), vec2(14.), size / px);
@@ -214,8 +268,8 @@ void main() {
 const FLOOR = /* glsl */ `
 ${LIGHT}
 uniform mat4 modelMatrix;
-uniform float uLit[${PLACES}], uShow, uAll, uPulse;
-uniform vec3 uGlow[${PLACES}], uEye;
+uniform float uLit[${ALL}], uShow, uAll, uPulse;
+uniform vec3 uGlow[${ALL}], uEye;
 varying vec3 vP, vPos, vNormal;
 ${DISC}
 ${TOOLS}
@@ -246,6 +300,7 @@ void main() {
     c += uGlow[i] * a * .17 * (1. - uAll * .55);
     near += a;
   }
+  c += uGlow[${CENTRE}] * uLit[${CENTRE}] * exp(-max(r - ${HOLE.toFixed(2)}, 0.) * 1.15) * .07;
   float mirror = .58;
 
   // The tracks are roads, with lamps along both sides and cars each way.
@@ -289,15 +344,15 @@ void main() {
 const AIR_VERTEX = /* glsl */ `
 attribute vec3 aAt;
 attribute float aPlace;
-uniform float uLit[${PLACES}], uSize;
+uniform float uLit[${ALL}], uSize;
 uniform vec2 uShift;
-uniform vec3 uGlow[${PLACES}];
+uniform vec3 uGlow[${ALL}];
 varying vec2 vAt;
 varying vec4 vLight;
 void main() {
   vAt = position.xy;
   vec4 at = viewMatrix * modelMatrix * vec4(aAt, 1.);
-  if (aPlace > 7.5) {
+  if (aPlace > ${CENTRE}.5) {
     vec3 all = vec3(0.);
     float sum = 0.;
     for (int i = 0; i < ${PLACES}; i++) { all += uGlow[i] * uLit[i]; sum += uLit[i]; }
@@ -345,17 +400,24 @@ const FAR = 5
 /** A turn round in about two minutes. */
 const SPEED = 0.052
 const at = new THREE.Vector3()
+const here = new THREE.Vector3()
 const q = new THREE.Quaternion()
 const foot = { x: 0, y: 0 }
+/** Which way a place faces. The one in the middle looks out between the first two. */
+const turnOf = (i: number) => (i === CENTRE ? Math.PI / PLACES : angleOf(i))
+const spot = (i: number, y: number) => (i === CENTRE ? here.set(0, y, 0) : here.set(Math.sin(angleOf(i)) * RING, y, Math.cos(angleOf(i)) * RING))
 
 export class City {
   readonly group = new THREE.Group()
-  readonly marks: Mark[] = places.map(() => ({ x: 0, y: 0, front: 0, show: 0 }))
+  /** The places, and the one in the middle after them. */
+  readonly marks: Mark[] = Array.from({ length: ALL }, () => ({ x: 0, y: 0, front: 0, show: 0 }))
+  /** The logo at the top of the one in the middle, which no name may cover. */
+  readonly sign: Area = { left: 0, top: 0, right: 0, bottom: 0 }
   /** The visitor has hold of it. */
   held = false
   private u = {
-    uLit: { value: places.map(() => 0) },
-    uGlow: { value: places.map((p) => new THREE.Color(p.glow)) },
+    uLit: { value: Array.from({ length: ALL }, () => 0) },
+    uGlow: { value: [...places, EXCHANGE].map((p) => new THREE.Color(p.glow)) },
     uStraps: { value: roles.map((r) => new THREE.Color(r.strap)) },
     uClock: { value: new THREE.Vector2() },
     uEye: { value: new THREE.Vector3() },
@@ -390,11 +452,19 @@ export class City {
       this.group.add(mesh)
     }
     const air = { depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor } as const
-    add(quads([[0, 0.4, 0, 8]]), 1, AIR_VERTEX, AIR, air)
+    add(quads([[0, 0.4, 0, ALL]]), 1, AIR_VERTEX, AIR, air)
     add(g, 2, CITY_VERTEX, CITY, {}, { uFlip: { value: -1 } })
     add(new THREE.PlaneGeometry(EDGE * 2.02, EDGE * 2.02).rotateX(-Math.PI / 2), 3, FLOOR_VERTEX, FLOOR, { depthWrite: false })
-    add(g, 4, CITY_VERTEX, CITY, {}, { uFlip: { value: 1 } })
-    add(quads(places.map((_, i) => [Math.sin(angleOf(i)) * RING, TOPS[i] * 0.42, Math.cos(angleOf(i)) * RING, i])), 5, AIR_VERTEX, AIR, air)
+    const part = (from: number, count: number) => {
+      const p = new THREE.BufferGeometry().setIndex(g.index)
+      for (const [name, data] of Object.entries(g.attributes)) p.setAttribute(name, data)
+      p.setDrawRange(from, count)
+      return p
+    }
+    add(part(0, m.last), 4, CITY_VERTEX, CITY, {}, { uFlip: { value: 1 } })
+    add(quads([...places.map((_, i) => [Math.sin(angleOf(i)) * RING, TOPS[i] * 0.42, Math.cos(angleOf(i)) * RING, i] as const), [0, SIGN * 0.86, 0, CENTRE]]), 5, AIR_VERTEX, AIR, air)
+    // The one in the middle stands in front of all that glow, which would bleach the colours of its logo.
+    add(part(m.last, m.index.length - m.last), 6, CITY_VERTEX, CITY, {}, { uFlip: { value: 1 } })
     this.group.visible = false
   }
 
@@ -441,7 +511,7 @@ export class City {
 
     if (!this.held) {
       if (this.facing !== null) {
-        const to = wrap(-angleOf(this.facing) - this.spin, Math.PI * 2)
+        const to = wrap(-turnOf(this.facing) - this.spin, Math.PI * 2)
         this.spin += to * (1 - Math.exp(-3.4 * dt))
         this.speed = 0
       } else {
@@ -472,15 +542,17 @@ export class City {
       all = Math.min(all, on ? u.uLit.value[i] : 0)
     })
     u.uAll.value = smooth(0.7, 1, all)
+    // The lights are always on in the middle.
+    u.uLit.value[CENTRE] = damp(u.uLit.value[CENTRE], 1, 1.5, dt)
 
     const there = smooth(0.8, 1, tip)
     this.marks.forEach((m, i) => {
-      const a = angleOf(i)
-      at.set(Math.sin(a) * RING, TOPS[i] + 0.12, Math.cos(a) * RING).applyMatrix4(group.matrixWorld).project(camera)
-      this.onto(m, at, view)
-      m.front = Math.cos(a + this.spin)
-      m.show = there * (view.tall ? smooth(-0.12, 0.3, m.front) : 1)
+      this.onto(m, at.copy(spot(i, i === CENTRE ? PEAK : TOPS[i] + 0.12)).applyMatrix4(group.matrixWorld).project(camera), view)
+      m.front = i === CENTRE ? 0 : Math.cos(angleOf(i) + this.spin)
+      m.show = there * (view.tall && i !== CENTRE ? smooth(-0.12, 0.3, m.front) : 1)
     })
+    const { x, y } = this.onto(foot, at.set(0, SIGN, 0).applyMatrix4(group.matrixWorld).project(camera), view)
+    Object.assign(this.sign, { left: x - this.step * 1.15, right: x + this.step * 1.15, top: y - this.step * 0.4, bottom: y + this.step * 0.4 })
     return true
   }
 
@@ -495,12 +567,10 @@ export class City {
   /** The place at this point of the window, if there is one. The nearest comes first. */
   pick(x: number, y: number, view: View, camera: THREE.Camera) {
     let best: number | null = null
-    places.forEach((_, i) => {
-      const [a, m] = [angleOf(i), this.marks[i]]
-      at.set(Math.sin(a) * RING, 0, Math.cos(a) * RING).applyMatrix4(this.group.matrixWorld).project(camera)
-      const { x: bx, y: by } = this.onto(foot, at, view)
+    this.marks.forEach((m, i) => {
+      const { x: bx, y: by } = this.onto(foot, at.copy(spot(i, 0)).applyMatrix4(this.group.matrixWorld).project(camera), view)
       const k = clamp(((x - bx) * (m.x - bx) + (y - by) * (m.y - by)) / Math.max(1, (m.x - bx) ** 2 + (m.y - by) ** 2))
-      const near = Math.hypot(x - mix(bx, m.x, k), y - mix(by, m.y, k)) < this.step * 1.75
+      const near = Math.hypot(x - mix(bx, m.x, k), y - mix(by, m.y, k)) < this.step * (i === CENTRE ? 1.15 : 1.75)
       if (near && (best === null || m.front > this.marks[best].front)) best = i
     })
     return best

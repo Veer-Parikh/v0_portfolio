@@ -515,7 +515,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       if (stage.place === null) city.face(null)
       if (city.update(dt, view, camera, { on: here, through: score.light.through, hole: skill.hole, tip: score.tip, lit: stage.lit, place: stage.place })) {
         busy = true
-        if (here) page.mark(city.marks, stage.place, view.tall, dt, view.w)
+        if (here) page.mark(city.marks, city.sign, stage.place, view.tall, dt, view.w)
       }
     }
 
@@ -739,8 +739,10 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       else glide.to(page.roleTop(hit.hit.i))
     } else if (hit?.type === "shown" && hit.on) collection.takeOut()
     else if (found !== null) {
-      const { project } = places[found]
-      if (project === null) glide.toAnchor("experience")
+      // MCX, in the middle, is the first of the roles.
+      const project = places[found]?.project
+      if (found === places.length) glide.to(page.roleTop(0))
+      else if (project === null) glide.toAnchor("experience")
       else go(`/work/${projects[project].slug}`, { opening: project })
     }
   }

@@ -12,10 +12,12 @@ export const ROADS = [2.62, 4.62, 8.62] as const
 /** How far from the middle the places stand, and how many there are. */
 export const RING = 6.6
 export const PLACES = 8
+/** The one in the middle of them all, which stands in the hole of the disc: MCX. */
+export const CENTRE = PLACES
 export const angleOf = (i: number) => (i / PLACES) * Math.PI * 2
 
 /** What a surface has on it. The numbers are what the shader goes by. */
-export const KIND = { plain: 0, windows: 1, code: 2, barcode: 3, floors: 4, clock: 5, land: 6, river: 7, page: 8, lock: 9, lamp: 10 } as const
+export const KIND = { plain: 0, windows: 1, code: 2, barcode: 3, floors: 4, clock: 5, land: 6, river: 7, page: 8, lock: 9, lamp: 10, glass: 11, fascia: 12, sign: 13, plaza: 14 } as const
 
 type Tint = readonly [number, number, number]
 type Box = {
@@ -55,6 +57,8 @@ export class Model {
   /** Kind, place, a number of its own, and how high the thing it belongs to is. */
   readonly info: number[] = []
   readonly index: number[] = []
+  /** Where in `index` the one in the middle begins. */
+  last = 0
   private place = 0
   private turn = 0
   private out = 0
@@ -255,6 +259,28 @@ function office(m: Model) {
   m.box({ x: 0.35, y: 3.43, z: -0.15, w: 0.6, h: 0.24, d: 0.5, tint: DARK }).box({ y: 0.1, z: 0.72, w: 0.5, h: 0.05, d: 0.36, tint: DARK })
 }
 
+/** How high it reaches, and where the middle of its sign is. */
+export const PEAK = 4.42
+export const SIGN = 3.86
+/**
+ * Exchange Square, where MCX is: dark glass between tall pale bands, a blue band over a lobby that is lit all
+ * night, and the logo at the top on all four sides. Its front looks out between two places.
+ */
+function exchange(m: Model) {
+  const [w, d] = [1.96, 1.74]
+  const round = (r: number, y: number) => (u: number): Tint => [Math.sin(u * Math.PI * 2) * r, y, Math.cos(u * Math.PI * 2) * r]
+  // The ground it stands on, a little above the disc.
+  const [low, high] = [round(1.42, 0), round(1.38, 0.1)]
+  m.sheet(48, 1, (u, v) => (v < 0.5 ? low(u) : high(u)), { kind: KIND.plaza })
+  m.sheet(48, 1, (u, v) => round(1.38 * (1 - v), 0.1)(u), { kind: KIND.plaza })
+  m.box({ y: 0.1, w, h: 3.42, d, kind: KIND.glass, tint: [0.8, 0.84, 0.92] })
+  m.box({ y: 0.52, w: w + 0.12, h: 0.36, d: d + 0.12, kind: KIND.fascia, tint: [0.36, 0.46, 0.78] })
+  m.box({ y: 3.5, w: w + 0.08, h: 0.06, d: d + 0.08, tint: [0.72, 0.76, 0.86] })
+  m.box({ y: 3.56, w, h: 0.6, d, kind: KIND.sign, tint: [0.8, 0.84, 0.92] })
+  m.box({ y: 4.16, w: w + 0.08, h: 0.05, d: d + 0.08, tint: [0.72, 0.76, 0.86] })
+  m.box({ x: 0.3, y: 4.21, z: -0.2, w: 0.7, h: 0.17, d: 0.6, tint: DARK })
+}
+
 const BUILD = [school, valley, warehouse, estate, library, tower, vault, office]
 
 /** The whole city. The houses between the places come and go with the lights of the one they are nearest to. */
@@ -274,9 +300,9 @@ export function build() {
       else if (h < 0.8) m.box({ y: h, w: wide * 1.08, h: 0.12 + odd * 0.1, d: deep * 1.08, taper: odd > 0.5 ? [1, 0] : [0, 1], tint: ROOF })
     }
   }
-  // The middle of town, lower than any of the places so that those behind it still show.
-  ring(3.22, 21, () => 1.45, [0.62, 0.5])
-  ring(4.0, 27, () => 1.05, [0.62, 0.5])
+  // The middle of town, low enough to leave the one in the middle its front and those behind it their roofs.
+  ring(3.22, 21, () => 0.84, [0.6, 0.48])
+  ring(4.0, 27, () => 0.98, [0.62, 0.5])
   // Between one place and the next.
   const between = (a: number) => 0.35 + 0.42 * Math.abs(Math.sin((a * PLACES) / 2)) ** 3
   for (const [out, count] of [[5.3, 40], [6.15, 46], [7.0, 52], [7.85, 58]] as const)
@@ -292,5 +318,8 @@ export function build() {
     }
   // The last houses before the edge, low enough to look over.
   ring(9.2, 74, () => 0.24, [0.34, 0.3], 0.78)
+  // Last, so that it can be drawn on its own.
+  m.last = m.index.length
+  exchange(m.at(Math.PI / PLACES, 0, CENTRE, PEAK))
   return m
 }

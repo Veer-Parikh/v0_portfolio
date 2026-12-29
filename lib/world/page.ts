@@ -425,7 +425,7 @@ export class Page {
   }
 
   /** Put the name of every place in the city over it. */
-  mark(marks: readonly Mark[], first: number | null, tall: boolean, dt: number, w: number) {
+  mark(marks: readonly Mark[], sign: Area, first: number | null, tall: boolean, dt: number, w: number) {
     // The page draws them a moment after the room is running.
     if (this.names.length !== marks.length) return
     this.names.forEach(({ tag }, i) => {
@@ -433,9 +433,12 @@ export class Page {
       const side = tag.w / 2 + 6
       Object.assign(tag, { x: tall ? clamp(x, side, w - side) : x, y, front })
     })
-    const tags = this.names.map((n) => n.tag)
-    const room = settle(tags, this.words, first)
-    this.names.forEach((n, i) => n.set(marks[i].show, room[i], dt))
+    // MCX says its name itself. What it is to Veer is only there for someone who points at it.
+    const centre = marks.length - 1
+    const pointed = first === centre
+    const tags = this.names.slice(0, pointed ? marks.length : centre).map((n) => n.tag)
+    const room = settle(tags, pointed ? this.words : [...this.words, sign], first)
+    this.names.forEach((n, i) => n.set(marks[i].show, room[i] ?? false, dt))
   }
 
   /** Put each label beside its part of the player. */

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { contact } from "@/lib/content"
 import { glide } from "@/lib/glide"
 import { stay } from "@/lib/moves"
-import { isLit, places, told } from "@/lib/places"
+import { EXCHANGE, isLit, places, told } from "@/lib/places"
 import { getStage, setStage, useStage } from "@/lib/stage"
 import { at, CONTACT } from "@/lib/world/math"
 import { ProjectLink } from "./project-links"
@@ -62,7 +62,7 @@ export default function Contact() {
           </button>
         </div>
         <City />
-        <img className="city-still" src="/stills/city.webp" alt="A small city at night on a black disc, with a building for every project." width={1400} height={860} loading="lazy" decoding="async" />
+        <img className="city-still" src="/stills/city.webp" alt="A small city at night on a black disc, with a building for every project around the one of MCX." width={1400} height={860} loading="lazy" decoding="async" />
         <footer>
           {links.map((l) => (
             <a key={l.href} href={l.href} {...(l.href.startsWith("tel:") ? {} : { target: "_blank", rel: "noreferrer" })}>
@@ -120,6 +120,23 @@ function City() {
             </li>
           )
         })}
+        <li>
+          <button
+            type="button"
+            className="place"
+            data-lit
+            style={{ "--glow": EXCHANGE.glow } as CSSProperties}
+            onClick={() => setStage({ wanted: { kind: "role", index: 0 }, place: null })}
+            onPointerEnter={() => setStage({ place: places.length })}
+            onPointerLeave={() => setStage({ place: null })}
+            onFocus={() => setStage({ place: places.length })}
+            onBlur={() => setStage({ place: null })}
+          >
+            <i aria-hidden="true" />
+            <span className="unseen">{EXCHANGE.name}, </span>
+            {EXCHANGE.note}
+          </button>
+        </li>
       </ul>
       <p className="told">{told(lit)}</p>
     </nav>

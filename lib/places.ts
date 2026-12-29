@@ -2,6 +2,7 @@ import { projects } from "./projects"
 
 /*
  * The places in the night city at the end of the page: one for each project, and the office from Experience.
+ * MCX stands in the middle of them, always lit, and is not one of the eight there are to find.
  * Which of them this visitor has been to is kept in their own browser and sent nowhere.
  */
 
@@ -23,6 +24,8 @@ export const places: Place[] = [
   ...projects.map((p, i) => ({ id: p.slug, name: p.title, project: i, glow: GLOW[p.slug] })),
   { id: "office", name: "Experience", project: null, glow: "#ffc98f" },
 ]
+
+export const EXCHANGE = { name: "MCX", note: "Where I work now", glow: "#a9c8ff" }
 
 const KEY = "portfolio-places"
 /** One bit for each place. Anything that is not a place any more is forgotten. */
@@ -57,7 +60,7 @@ const NUMBERS = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", 
 /** The line under the city. */
 export function told(bits: number) {
   const n = litOf(bits)
-  if (n === 0) return "Eight places, all dark. Open a project and its lights come on."
+  if (n === 0) return "The eight places around MCX are dark. Open a project and its lights come on."
   if (n === places.length) return "All eight are lit. You’ve seen everything here."
-  return `${NUMBERS[n]} of eight places ${n === 1 ? "is" : "are"} lit. Open a dark one and its lights come on.`
+  return `${NUMBERS[n]} of the eight places around MCX ${n === 1 ? "is" : "are"} lit. Open a dark one and its lights come on.`
 }

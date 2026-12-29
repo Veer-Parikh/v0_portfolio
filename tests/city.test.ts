@@ -5,7 +5,7 @@ import { bitsOf, isLit, litOf, OFFICE, places, told, toSave } from "../lib/place
 import { projects } from "../lib/projects.ts"
 import { City } from "../lib/world/city/city.ts"
 import { areaOf, settle, type Tag } from "../lib/world/city/names.ts"
-import { build, EDGE, HOLE, land, PLACES, ROADS, TOPS } from "../lib/world/city/plan.ts"
+import { build, CENTRE, EDGE, HOLE, KIND, land, PEAK, PLACES, ROADS, SIGN, TOPS } from "../lib/world/city/plan.ts"
 import { DISTANCE, TALL, View } from "../lib/world/kit.ts"
 
 const ALL = (1 << PLACES) - 1
@@ -23,9 +23,9 @@ test("what has been visited is remembered, and nothing else", () => {
   assert.equal(bitsOf("ims a-project-that-is-gone  office"), (1 << 2) | (1 << OFFICE))
   assert.equal(litOf(5), 2)
   assert.ok(isLit(5, 2) && !isLit(5, 1))
-  assert.match(told(0), /all dark/)
-  assert.match(told(1), /^One of eight places is lit/)
-  assert.match(told(7), /^Three of eight places are lit/)
+  assert.match(told(0), /^The eight places around MCX are dark/)
+  assert.match(told(1), /^One of the eight places around MCX is lit/)
+  assert.match(told(7), /^Three of the eight places around MCX are lit/)
   assert.match(told(ALL), /^All eight/)
 })
 
@@ -40,12 +40,33 @@ test("the whole city stands on its disc, with the roads left free", () => {
     const [x, y, z] = m.position.slice(i * 3, i * 3 + 3)
     const [kind, place, , top] = m.info.slice(i * 4, i * 4 + 4)
     const r = Math.hypot(x, z)
+    assert.ok(Object.values(KIND).includes(kind as 0))
+    if (place === CENTRE) {
+      // In the hole of the disc, clear of its edge.
+      assert.ok(y >= 0 && y <= PEAK && r < HOLE - 0.05, `a corner of MCX at ${r.toFixed(2)}, ${y.toFixed(2)}`)
+      continue
+    }
     assert.ok(y >= 0 && r < EDGE && r > HOLE, `a corner of ${places[place].name} at ${r.toFixed(2)}, ${y.toFixed(2)}`)
     if (y < 0.05) for (const road of ROADS) assert.ok(Math.abs(r - road) > 0.17, `something of ${places[place].name} stands on the road at ${road}`)
     if (top === TOPS[place]) highest[place] = Math.max(highest[place], y)
-    assert.ok(kind >= 0 && kind <= 10)
   }
   highest.forEach((y, i) => assert.ok(y <= TOPS[i] + 0.1 && y > TOPS[i] - 0.35, `${places[i].name} is ${y.toFixed(2)} high, and its name at ${TOPS[i]}`))
+})
+
+test("the logo of MCX is on all four sides, at the top and over the lobby", () => {
+  const m = build()
+  for (const kind of [KIND.sign, KIND.fascia]) {
+    const ways = new Set<string>()
+    for (let i = 0; i < m.position.length / 3; i++) {
+      if (m.info[i * 4] !== kind) continue
+      ways.add([m.normal[i * 3], m.normal[i * 3 + 2]].map((v) => v.toFixed(2)).join())
+      if (kind === KIND.sign) assert.ok(Math.abs(m.position[i * 3 + 1] - SIGN) < 0.35)
+    }
+    assert.equal(ways.size, 4)
+  }
+  // It is drawn on its own, after everything else.
+  assert.ok(m.last > 0 && m.index.slice(m.last).every((i) => m.info[i * 4 + 1] === CENTRE))
+  assert.ok(m.index.slice(0, m.last).every((i) => m.info[i * 4 + 1] !== CENTRE))
 })
 
 test("the river runs through the valley and out at both ends", () => {
@@ -86,7 +107,9 @@ for (const [device, w, h] of [["a laptop", 1366, 650], ["a wide desktop", 2560, 
     for (let i = 0; i < 120; i++) {
       city.drag(w * 0.03, 0.016)
       city.update(1 / 60, view, camera, { ...score, through: 1, hole: { x: 0, y: 0, r: 0 }, tip: 1 })
-      for (const [k, m] of city.marks.entries()) assert.ok(m.y > h * 0.14 && m.y < h * 0.95 && (m.x > 0 && m.x < w || m.front < 0.5), `${places[k].name} at ${m.x.toFixed(0)}, ${m.y.toFixed(0)}`)
+      for (const [k, m] of city.marks.entries()) assert.ok(m.y > h * 0.14 && m.y < h * 0.95 && (m.x > 0 && m.x < w || m.front < 0.5), `${places[k]?.name ?? "MCX"} at ${m.x.toFixed(0)}, ${m.y.toFixed(0)}`)
+      const { left, top, right, bottom } = city.sign
+      assert.ok(left > 0 && right < w && top > h * 0.14 && bottom < h * 0.9, "the logo is in the window")
     }
   })
 
@@ -101,5 +124,8 @@ test("a place can be turned to the front and picked there", () => {
     assert.ok(m.front > 0.999, `${places[i].name} is at ${m.front}`)
     assert.equal(city.pick(m.x, m.y + 40, view, camera), i)
   }
+  city.face(CENTRE)
+  for (let k = 0; k < 240; k++) city.update(1 / 60, view, camera, { on: true, lit: 0, place: CENTRE, through: 1, hole: { x: 0, y: 0, r: 0 }, tip: 1 })
+  assert.equal(city.pick(city.marks[CENTRE].x, city.marks[CENTRE].y + 30, view, camera), CENTRE, "MCX, in the middle")
   assert.equal(city.pick(60, 200, view, camera), null)
 })
