@@ -1,9 +1,10 @@
-import { roles } from "../content"
+import { journey } from "../content"
 import { opening } from "../opening"
 import { projects } from "../projects"
 import { SAID } from "./cues"
 import { Fan, type LightScore, type Ray } from "./fan"
-import { ABOUT, clamp, CONTACT, damp, EXPERIENCE, groupAt, LEAD, LIGHT, opened, OPENING, partAt, riding, roleAt, smooth, STORY, telling, timeline } from "./math"
+import { ABOUT, clamp, CONTACT, damp, EXPERIENCE, groupAt, LEAD, LIGHT, opened, OPENING, partAt, smooth, stopAt, STORY, telling, timeline, travel } from "./math"
+import { pausing, saying, weaving } from "./lanyard/plan"
 import type { View } from "./kit"
 import type { Box } from "./nameplate"
 import type { Label } from "./opening"
@@ -28,11 +29,11 @@ export type Score = {
   station: number
   exit: number
   enter: number
-  leave: number
+  /** How many cards along the lanyard the reader is, and the role whose card is on show. */
+  along: number
   role: number
-  /** Which floor is level with the reader's eyes, and how far the passes are aside for the building. */
-  ride: number
-  aside: number
+  /** How far the little disc on the last card is on its way to its place in About. */
+  hand: number
   about: { enter: number; leave: number; spot: { x: number; y: number; r: number } | null }
   light: LightScore
   /** How far the night city has come up from a map to a skyline, and the words beside it. */
@@ -48,10 +49,9 @@ export const startScore = (): Score => ({
   station: 0,
   exit: 0,
   enter: 0,
-  leave: 0,
-  role: 0,
-  ride: -1.5,
-  aside: 0,
+  along: -1,
+  role: journey[0],
+  hand: 0,
   about: { enter: 0, leave: 0, spot: null },
   light: { dim: 0, aside: 0, beam: 0, split: 0, near: 0, focus: 0, join: 0, through: 0 },
   tip: 0,
@@ -170,6 +170,9 @@ export class Page {
     captions: Text[]
     stops: Text
     experience: Text
+    roles: Text[]
+    woven: Text
+    straps: Text
     about: Text
     rays: Name[]
     bands: Text[]
@@ -193,10 +196,10 @@ export class Page {
   titled: Box[] = []
   /** Size of the window all of these were measured in. */
   private seen = { w: 0, h: 0 }
-  /** Top of the text under the passes on phones, in CSS pixels. */
-  rack = 1
-  /** The part of the window the passes share with their building. */
-  readonly hall = { left: 0, top: 0, right: 1, bottom: 1 }
+  /** Top of the tallest words of a role, in CSS pixels. On phones its card hangs over them. */
+  floor = 1
+  /** Where the disc has arrived in About, in viewport heights from the top of Experience. */
+  private landing = 1
   private project: { first: Text; parts: Text[]; end: Text; nav: Text } | null = null
   /** The part of the window that a project's world can fill, in CSS pixels. */
   readonly frame = { left: 0, top: 0, right: 1, bottom: 1 }
@@ -227,7 +230,10 @@ export class Page {
       names: find(".names"),
       captions: every(".tour li"),
       stops: find(".stops"),
-      experience: find(".experience-text"),
+      experience: find(".experience h2"),
+      roles: every(".roles li"),
+      woven: find(".woven"),
+      straps: find(".straps"),
       about: find(".about-text"),
       rays: [...home.querySelectorAll<HTMLElement>(".ray")].map((el) => new Name(el)),
       bands: every(".band h3"),
@@ -325,9 +331,8 @@ export class Page {
     this.gap.bottom = names.el.offsetTop
     this.tour.top = this.header.el.offsetHeight
     this.tour.bottom = Math.min(...this.els.captions.map((t) => t.el.offsetTop))
-    const list = this.els.experience.el
-    this.rack = list.offsetTop
-    Object.assign(this.hall, { top: this.tour.top, right: view.w }, view.tall ? { left: 0, bottom: list.offsetTop } : { left: list.offsetLeft + list.offsetWidth, bottom: view.stage })
+    this.floor = this.els.roles[0].el.parentElement!.offsetTop
+    this.landing = this.flow ? (this.top.about - this.top.experience) / this.vh : EXPERIENCE.hold + ABOUT.in[1]
     const surface = document.querySelector<HTMLElement>('[data-surface="record"]')!.getBoundingClientRect()
     this.spot = { top: surface.top + scrollY, height: surface.height }
     this.text = { top: this.spot.top + surface.height, bottom: this.spot.top + surface.height + this.els.about.el.offsetHeight }
@@ -351,6 +356,7 @@ export class Page {
     const a = (y - top.about) / vh
     const l = (y - top.light) / vh
     const c = (y - top.contact) / vh
+    const along = travel(e)
     const about = { enter: ramp(ABOUT.in, a), leave: ramp(ABOUT.leave, a), spot: null } as Score["about"]
     const light = {
       dim: ramp(LIGHT.dim, l),
@@ -377,9 +383,9 @@ export class Page {
       held: clamp((v - OPENING.play) / OPENING.rest),
       ...w,
       enter: ramp(EXPERIENCE.in, e),
-      leave: ramp(EXPERIENCE.out, e),
-      role: clamp(Math.floor((e - EXPERIENCE.first) / EXPERIENCE.step), 0, roles.length - 1),
-      ...riding(e, roles.length),
+      along,
+      role: journey[clamp(Math.round(pausing(along)), 0, journey.length - 1)],
+      hand: ramp([EXPERIENCE.hand, this.landing], e),
       about,
       light,
       tip: ramp(CONTACT.tip, c),
@@ -406,7 +412,20 @@ export class Page {
       t.set(here, d * -90)
     })
     els.stops.set(smooth(0.9, 1, s.unbox) * (1 - smooth(0, 0.25, s.exit)))
-    els.experience.set(Math.min(smooth(0.42, 0.95, s.enter), 1 - smooth(0, 0.4, s.leave)), 46 * (1 - smooth(0.3, 1, s.enter)) - 60 * smooth(0, 0.5, s.leave))
+    const card = pausing(s.along)
+    const leave = smooth(0, 0.13, s.hand)
+    els.experience.set(Math.min(smooth(0.5, 0.9, s.enter), 1 - smooth(-0.44, -0.3, s.along)), 30 * (1 - smooth(0.4, 1, s.enter)))
+    els.roles.forEach((t, i) => {
+      const d = card - i
+      // The reader has already come closer to the weave while the card is still leaving.
+      const gone = Math.max(smooth(0.02, 0.1, Math.abs(d)), smooth(0, 0.1, weaving(s.along)))
+      t.set((1 - gone) * (1 - leave), 0, d * -320)
+    })
+    els.woven.set(saying(s.along))
+    els.straps.set(smooth(0.6, 1, s.enter) * (1 - leave))
+    // The next card comes in right over the list, which makes way for it.
+    const next = Math.ceil(card) - card
+    els.straps.el.toggleAttribute("data-under", next > 0.06 && next < 0.54 && weaving(s.along) < 0.5)
     if (this.flow) els.about.set(1)
     else els.about.set(Math.min(smooth(0.35, 0.95, s.about.enter), 1 - s.about.leave), 46 * (1 - smooth(0.3, 1, s.about.enter)) - 60 * s.about.leave)
     // Nothing but the view while passing through the disc.
@@ -452,8 +471,9 @@ export class Page {
   stationTop(i: number) {
     return this.top.work + work.stationAt(i) * this.vh
   }
+  /** `i` counts roles as `content.ts` lists them. */
   roleTop(i: number) {
-    return this.top.experience + roleAt(i) * this.vh
+    return this.top.experience + stopAt(journey.indexOf(i)) * this.vh
   }
   groupTop(i: number) {
     return this.top.light + groupAt(i) * this.vh
@@ -472,7 +492,7 @@ export class Page {
     }
     if (el.closest(".hero, .names")) return s.unbox > 0.03 || s.held < 0.5 ? this.top.work - 0.3 * OPENING.rest * this.vh : null
     if (el.closest(".stops")) return s.unbox < 1 ? this.stationTop(0) : null
-    if (el.closest(".experience")) return s.enter < 1 || s.leave > 0 ? this.roleTop(0) : null
+    if (el.closest(".experience")) return s.enter < 1 ? this.roleTop(journey[0]) : s.hand > 0 ? this.roleTop(journey[journey.length - 1]) : null
     if (el.closest(".about")) return !this.flow && (s.about.enter < 1 || s.about.leave > 0) ? this.top.about + 0.4 * this.vh : null
     const band = el.closest(".band")
     if (band) {

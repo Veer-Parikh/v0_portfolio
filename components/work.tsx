@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react"
 import { role } from "@/lib/content"
 import { projects } from "@/lib/projects"
-import { painted } from "@/lib/rooms"
+import { painted, rooms } from "@/lib/rooms"
 import { at, LEAD, OPENING, timeline } from "@/lib/world/math"
 import Nameplate from "./nameplate"
 import Opening from "./opening"
@@ -36,7 +36,7 @@ export default function Work() {
         <h2 className="unseen">Work</h2>
         <ol className="tour">
           {projects.map((p, i) => (
-            <li key={p.slug} className="painted" style={painted(i)}>
+            <li key={p.slug} className="painted" style={painted(rooms[i])}>
               <article>
                 <h3 className="serif">{p.title}</h3>
                 <p>{p.summary}</p>

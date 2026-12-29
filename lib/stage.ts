@@ -14,7 +14,7 @@ export type Stage = {
   layout: Layout
   /** Project the tour is showing. */
   station: number | null
-  /** Role on show, and its pass at the front of the rack. */
+  /** Role on show, the one whose card the reader has reached. */
   role: number
   /** Place the reader asked for from the page, until the room has taken them there. */
   wanted: { kind: "station" | "role" | "part" | "group"; index: number } | null

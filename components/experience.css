@@ -1,174 +1,208 @@
-.experience-text {
-  padding: clamp(48px, 7vw, 100px) var(--edge) 0;
+.experience .pin {
+  padding: clamp(48px, 7vw, 100px) var(--edge) clamp(56px, 8vw, 110px);
 }
 .roles {
-  max-width: 1000px;
-  margin-top: clamp(20px, 2.6vw, 38px);
-}
-.roles li {
-  position: relative;
-  border-top: 1px solid var(--line);
-}
-.roles li:last-child {
-  border-bottom: 1px solid var(--line);
-}
-.role {
   display: grid;
-  grid-template-columns: 8.4em 1fr;
-  gap: 0 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: clamp(36px, 4.4vw, 64px) clamp(24px, 3vw, 44px);
+  margin-top: clamp(24px, 3vw, 44px);
+}
+.roles img {
   width: 100%;
-  padding-block: 13px;
+  height: auto;
+  margin-bottom: 20px;
+  padding: 9% 22%;
+  border-radius: 14px;
+  background: var(--room);
 }
 .when {
   color: var(--quiet);
 }
-.what b {
-  font-weight: 600;
-  margin-right: 0.35em;
+.roles h3 {
+  margin: 4px 0 8px;
+  font-size: 32px;
 }
-.note p {
-  max-width: 56ch;
-  padding: 0 0 16px calc(8.4em + 18px);
+.job {
+  font-weight: 560;
+}
+.note {
+  max-width: 48ch;
+  margin-top: 4px;
   color: var(--quiet);
 }
-/* Every pass beside the floor it opens. */
-.pass-stills {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-  gap: clamp(20px, 3vw, 44px);
-  padding: clamp(32px, 4vw, 56px) var(--edge) clamp(56px, 8vw, 110px);
+.woven {
+  max-width: 17em;
+  margin: clamp(48px, 6vw, 84px) 0 clamp(20px, 2.4vw, 34px);
+  font-size: clamp(28px, 3.4vw, 52px);
 }
-.pass-stills > div {
-  display: grid;
-  grid-template-columns: 27fr 73fr;
-  align-items: center;
-  gap: clamp(8px, 1vw, 16px);
-}
-.floor-still {
+.weave-still {
   width: 100%;
-  border-radius: 10px;
+  height: auto;
+  border-radius: 14px;
 }
-
-.fx .pass-stills {
+.straps {
   display: none;
 }
-.fx .roles li::before {
-  content: "";
-  position: absolute;
-  top: -2px;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: 3px;
-  background: var(--strap);
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-  transition: transform 0.7s var(--ease);
-}
-.fx .roles li[data-on]::before {
-  transform: none;
-}
-.fx .role {
-  transition: opacity 0.4s;
-}
-.fx .note {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 0.5s var(--ease),
-    opacity 0.35s;
-}
-.fx .note p {
-  overflow: hidden;
-  padding-bottom: 0;
-}
-.fx .roles li[data-on] .note {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-.fx .note p::after {
-  content: "";
-  display: block;
-  height: 14px;
-}
 
-.fx .experience-text {
-  position: absolute;
-  top: calc(var(--head) + 3svh);
-  left: var(--edge);
-  width: min(38vw, 860px);
+/* With the room running, the words of one role at a time stand under its ribbon. */
+.fx .experience .pin {
   padding: 0;
+}
+.fx .roles img,
+.fx .weave-still {
+  display: none;
+}
+.fx .experience h2,
+.fx .roles,
+.fx .woven {
+  position: absolute;
+  bottom: max(9svh, 40px);
+  left: var(--edge);
+  margin: 0;
+  pointer-events: none;
+}
+.fx .experience h2,
+.fx .roles li,
+.fx .woven {
   opacity: 0;
   will-change: transform, opacity;
 }
-.fx .roles {
-  margin-top: 2.6svh;
+.fx .experience h2,
+.fx .roles h3 {
+  font-size: clamp(38px, min(5vw, 10.4svh), 104px);
+  font-weight: 620;
+  font-stretch: 80%;
 }
-.fx .role {
-  /* Closes up quickly in short windows, so all six roles stay on screen. */
-  padding-block: clamp(4px, min(1.45svh, 3.2svh - 11.4px), 14px);
+.fx .roles {
+  width: min(48vw, 1100px);
+  gap: 0;
+  grid-template-columns: 1fr;
+}
+.fx .roles li {
+  grid-area: 1 / 1;
+  align-self: end;
+}
+.fx .roles h3 {
+  margin: 0.14em 0 0.2em;
+}
+.fx .when,
+.fx .note {
+  color: color-mix(in srgb, var(--fg) 84%, transparent);
+}
+.fx .job {
+  font-size: 1.32em;
+  line-height: 1.3;
+}
+.fx .note {
+  max-width: 24em;
+  margin-top: 0.5em;
+}
+.fx .woven {
+  width: min(46vw, 15em);
+  font-size: clamp(30px, min(3vw, 6.4svh), 62px);
+  font-weight: 600;
+  line-height: 1.1;
+}
+/* A strand for every role. */
+.fx .straps {
+  position: absolute;
+  right: calc(var(--edge) - 10px);
+  bottom: calc(max(9svh, 40px) - 8px);
+  display: grid;
+  justify-items: end;
+  opacity: 0;
+}
+.straps button {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 10px;
+  padding: clamp(3px, 0.7svh, 7px) 10px;
+  font-size: max(14px, 0.86 * var(--text));
+  opacity: 0.82;
+  transition: opacity 0.25s;
+}
+.straps i {
+  width: 26px;
+  height: 5px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--strap), var(--fg) 34%);
+  transform: scaleX(0.5);
+  transform-origin: 100% 50%;
+  transition: transform 0.5s var(--ease);
+}
+.straps button:hover,
+.straps button[aria-current] {
+  opacity: 1;
+}
+@media (min-width: 981px) and (min-aspect-ratio: 17/20) {
+  .straps[data-under]:not(:hover, :focus-within) button {
+    opacity: 0;
+  }
+}
+.straps button:hover i {
+  transform: scaleX(0.75);
+}
+.straps button[aria-current] {
+  font-weight: 600;
+}
+.straps button[aria-current] i {
+  transform: none;
 }
 
 @media (max-width: 980px), (max-aspect-ratio: 17/20) {
-  .role {
-    grid-template-columns: 1fr;
-  }
-  .when {
-    font-size: 14.5px;
-  }
-  .note p {
-    padding-left: 0;
-  }
-  /* One role at a time, under its pass. The rest stay in the page for screen readers. */
-  .fx .experience-text {
-    inset: auto var(--edge) max(3svh, 18px);
+  .fx .experience h2,
+  .fx .roles,
+  .fx .woven {
+    right: var(--edge);
+    bottom: calc(max(2svh, 12px) + 50px);
     width: auto;
-    pointer-events: none;
   }
-  .fx .experience-text h2 {
-    font-size: 30px;
+  .fx .experience h2,
+  .fx .roles h3 {
+    font-size: clamp(34px, min(11.4vw, 6svh), 84px);
   }
-  .fx .roles {
-    margin-top: 12px;
-  }
-  .fx .note p {
-    min-height: 6.2em;
-  }
+  /* Every role starts at the same height, clear of its card. */
   .fx .roles li {
-    border: 0;
+    align-self: start;
   }
-  .fx .roles li:not([data-on]) {
+  .fx .job {
+    font-size: 1.14em;
+  }
+  .fx .note {
+    max-width: 34em;
+    margin-top: 0.3em;
+    line-height: 1.45;
+  }
+  .fx .woven {
+    max-width: 13em;
+    font-size: clamp(28px, min(8.4vw, 5svh), 62px);
+  }
+  /* The strands lie side by side under the words. */
+  .fx .straps {
+    right: calc(var(--edge) - 4px);
+    bottom: max(2svh, 12px);
+    left: calc(var(--edge) - 4px);
+    grid-template-columns: repeat(6, 1fr);
+    justify-items: stretch;
+  }
+  .straps button {
+    height: 44px;
+    padding: 0 4px;
+  }
+  .straps i {
+    width: 100%;
+    transform: scaleY(0.6);
+  }
+  .straps button[aria-current] i {
+    background: var(--fg);
+  }
+  .straps span {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
-  }
-  .fx .roles li[data-on]::before {
-    animation: draw 0.7s var(--ease);
-  }
-  .fx .what {
-    font-size: 20px;
-    line-height: 1.3;
-  }
-  .fx .what b {
-    display: block;
-  }
-}
-@media (max-width: 520px) {
-  /* Every title on one line, so that nothing above it moves from one role to the next. */
-  .fx .what {
-    font-size: 18.5px;
-  }
-}
-@media (max-width: 380px) {
-  .fx .roles {
-    min-height: 13.9em;
-  }
-}
-@keyframes draw {
-  from {
-    transform: scaleX(0);
+    white-space: nowrap;
   }
 }

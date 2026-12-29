@@ -2,7 +2,6 @@ import * as THREE from "three"
 import { EDGE, FILL, PITCH } from "../lettering"
 import type { Room } from "../rooms"
 import { RING } from "./art"
-import { DISTANCE } from "./kit"
 import { LIGHT, light, VERTEX } from "./light"
 
 type Uniforms = Record<string, THREE.IUniform>
@@ -252,14 +251,15 @@ void main() {
     },
   )
 
+/** Where the foil seal is on a pass, as a share of its width from the middle, and its size. */
+export const SEAL = { across: 0.315, radius: 0.17 } as const
 /** ID pass: a printed card in a plastic sleeve, with a foil seal made the way the discs are. */
-export const pass = (front: Print, back: Print, size: [number, number], strap: THREE.Color) =>
+export const pass = (front: Print, back: Print, size: readonly [number, number]) =>
   make(
     /* glsl */ `
 uniform sampler2D uFront, uBack;
 uniform vec2 uSize;
-uniform vec3 uStrap;
-uniform float uHaze;
+uniform float uHaze, uSeal;
 ${DISC}
 float box(vec2 p, vec2 b, float r) {
   vec2 q = abs(p) - b + r;
@@ -270,7 +270,8 @@ void main() {
   vec3 v = normalize(cameraPosition - vPos);
   vec3 h = reflect(-v, n);
   float face = vLocalNormal.z;
-  float f = fresnel(dot(n, v), .045);
+  // Its rounded rim is thinner than a pixel, where a mirror would only sparkle.
+  float f = fresnel(dot(n, v), .045) * (1. - .92 * smoothstep(.05, .5, length(fwidth(n))));
   vec3 seen = studio(h, .08);
   vec3 matte = shade(n, vPos);
   // A dark sleeve would be lost against a dark wall, so it catches more of the light there.
@@ -287,7 +288,7 @@ void main() {
     vec3 lit = paper * matte * 1.04;
     // Foil seal over the corner of the photo.
     if (face > 0.) {
-      vec2 s = (vLocal.xy - uSize * vec2(.315, .0)) / .17;
+      vec2 s = (vLocal.xy - uSize * vec2(${SEAL.across}, .0)) / ${SEAL.radius};
       float r = length(s);
       float ring = fwidth(r);
       float seal = (1. - smoothstep(1. - ring, 1. + ring, r)) * smoothstep(.2 - ring, .2 + ring, r);
@@ -295,7 +296,7 @@ void main() {
       vec3 radial = normalize(m * vec3(s / max(r, .001), 0.));
       vec3 foil = seen * .42 + grating(v, radial, cross(n, radial), 9.) * .8 + .03;
       foil *= .82 + .18 * step(.5, fract(r * 9.));
-      lit = mix(lit, foil, seal * .92);
+      lit = mix(lit, foil, seal * .92 * uSeal);
     }
     c = mix(sleeve, lit + seen * f * .9 + glint(h, vPos, 240.) * .25 + glint(h, vPos, 26.) * .035, inside);
     c += (1. - smoothstep(0., aa * 2., abs(d))) * .12 * matte;
@@ -306,29 +307,10 @@ void main() {
       uFront: front,
       uBack: back,
       uSize: { value: new THREE.Vector2(...size) },
-      uStrap: { value: strap },
       uHaze: { value: 0 },
+      /** How much of the foil seal is still on it. */
+      uSeal: { value: 1 },
     },
-  )
-
-/** `fade` holds two heights on screen: where the strap has gone, and where it is whole. */
-export const ribbon = (map: Print, fade: THREE.IUniform<THREE.Vector2>) =>
-  make(
-    /* glsl */ `
-uniform sampler2D map;
-uniform float uHaze;
-uniform vec2 uFade;
-void main() {
-  float a = 1. - smoothstep(uFade.y, uFade.x, vPos.y * ${DISTANCE.toFixed(1)} / (${DISTANCE.toFixed(1)} - vPos.z));
-  if (a < .004) discard;
-  vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1. : -1.);
-  vec3 v = normalize(cameraPosition - vPos);
-  vec3 h = reflect(-v, n);
-  vec3 c = texture2D(map, vUv).rgb * shade(n, vPos) + studio(h, .5) * fresnel(dot(n, v), .03) * .4;
-  gl_FragColor = vec4(mix(display(c), display(room), uHaze) * a, a);
-}`,
-    { map, uHaze: { value: 0 }, uFade: fade },
-    { ...clear, side: THREE.DoubleSide },
   )
 
 export const steel = () =>
@@ -352,7 +334,7 @@ export const record = (text: Print) =>
 uniform sampler2D uText;
 uniform float uTurn[6];
 uniform float uLit[6];
-uniform float uWords, uFade, uBeyond, uPulse, uBeam;
+uniform float uWords, uFade, uBeyond, uPulse, uBeam, uFoil;
 ${DISC}
 void main() {
   float r = length(vLocal.xy);
@@ -361,7 +343,7 @@ void main() {
   if (body < .002) discard;
   mat3 m = mat3(modelMatrix);
   vec3 radial = normalize(m * vec3(vLocal.xy / max(r, 1e-4), 0.));
-  vec3 n = normalize(vNormal);
+  vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1. : -1.);
   vec3 groove = cross(n, radial);
   vec3 v = normalize(cameraPosition - vPos);
   vec3 h = reflect(-v, n);
@@ -397,6 +379,9 @@ void main() {
   vec3 hub = (seen * .1 + .01) * line;
   hub += textureLod(uSpectrum, vec2(mix(410., 660., rim) / 3400., .5), 0.).rgb * exp(-rim * 2.6) * uBeyond * 1.5 * line;
   c = mix(c, hub, 1. - smoothstep(.235 - aa, .235 + aa, r));
+  // Fresh off a card, it is still the foil seal that was on there.
+  vec3 foil = (min(seen, 1.) * .34 + grating(v, radial, groove, 9.) * .8 + .12) * (.82 + .18 * step(.5, fract(r * 9.)));
+  c = mix(c, foil, uFoil);
   float a = body * uFade;
   gl_FragColor = vec4(display(c) * a, a);
 }`,
@@ -409,6 +394,7 @@ void main() {
       uBeyond: { value: 0 },
       uPulse: { value: -1 },
       uBeam: { value: 0 },
+      uFoil: { value: 0 },
     },
-    { ...clear, depthWrite: false },
+    { ...clear, depthWrite: false, side: THREE.DoubleSide },
   )

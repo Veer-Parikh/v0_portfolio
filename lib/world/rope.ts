@@ -9,7 +9,7 @@ const LINKS = 8
 const H = 1 / 600
 const GRAVITY = 30
 const DRAG = 0.6
-/** How much harder the air holds back a fast sideways swing: hung on the rack, and just thrown. */
+/** How much harder the air holds back a fast sideways swing: hanging still, and just thrown. */
 const AIR = 1.5
 const AIR_THROWN = 0.1
 /** Share of the anchor's own movement given to everything that hangs from it. */
@@ -23,7 +23,7 @@ export class Rope {
   readonly links = LINKS
   /** Direction the pass wants to face, in radians around the vertical. */
   facing = 0
-  /** 1 just after being thrown by hand, falling to 0 as it becomes part of the rack again. */
+  /** 1 just after being thrown by hand, falling to 0 as it settles again. */
   loose = 0
   /** Extra air in the way. */
   calm = 0
@@ -150,7 +150,7 @@ export class Rope {
 
     const air = AIR + (AIR_THROWN - AIR) * this.loose
     q.set(p)
-    // The anchor glides to its goal so moving the rack never snaps a strap.
+    // The anchor glides to its goal so moving it never snaps a strap.
     for (let k = 0; k < 3; k++) {
       const move = (goal[k] - p[k]) * 0.1
       p[k] += move

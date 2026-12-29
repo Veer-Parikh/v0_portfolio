@@ -15,12 +15,6 @@ export const wrap = (v: number, n: number) => ((((v + n / 2) % n) + n) % n) - n 
 /** The shorter way round a loop of n from one place to another: 1 is onwards, -1 is back. */
 export const shorter = (from: number, to: number, n: number) => (wrap(to - from, n) < 0 ? -1 : 1)
 
-/** One moment of a heavy wheel with n places, turning to bring one of them to the front. */
-export function wheel(w: { at: number; speed: number }, to: number, n: number, dt: number) {
-  w.speed = clamp(w.speed + (wrap(to - w.at, n) * 18 - w.speed * 8.5) * dt, -3, 3)
-  w.at += w.speed * dt
-}
-
 /** Turns steady scroll into arrive, rest, leave: still for the first and last fifth of each step. */
 export function dwell(p: number, rest = 0.2) {
   const i = Math.floor(p)
@@ -87,7 +81,26 @@ export function timeline(count: number) {
 }
 
 /** The held screens after Work, in viewport heights from the top of each section. */
-export const EXPERIENCE = { in: [-0.5, 0.08], gather: [0.16, 0.56], first: 0.5, step: 0.62, spread: [4.22, 4.62], out: [4.62, 5.12], hold: 5.12 } as const
+const STOPS = 6
+const STRIDE = { first: 0.66, step: 0.72, weave: 1.42 } as const
+const LAST = STRIDE.first + (STOPS - 2) * STRIDE.step + STRIDE.weave
+/** The reader goes along the lanyard, card by card, and then the little disc comes off the last one. */
+export const EXPERIENCE = { in: [-0.5, 0.1], hand: LAST + 0.22, hold: LAST + 1.14 } as const
+/** Scroll position at which a card is on show, the oldest first. The way to the last one is longer: that is where the ribbons are woven. */
+export const stopAt = (k: number) => (k === STOPS - 1 ? LAST : STRIDE.first + k * STRIDE.step)
+const along = route([
+  // The first ribbon draws itself in behind the title, and then its card comes.
+  [EXPERIENCE.in[0], -1],
+  [EXPERIENCE.in[1] - 0.06, -0.58],
+  [EXPERIENCE.in[1] + 0.16, -0.48],
+  ...Array.from({ length: STOPS - 1 }, (_, k) => [stopAt(k), k] as const),
+  [stopAt(4) + 0.28, 4.14],
+  [stopAt(4) + 0.6, 4.43],
+  [stopAt(4) + 1.08, 4.575],
+  [LAST, STOPS - 1],
+])
+/** How many cards along the reader is. */
+export const travel = (v: number) => along(v).place
 export const ABOUT = { in: [-0.42, 0.12], leave: [0.5, 0.74], hold: 1 } as const
 /** The light on the skill disc: it goes dark, a beam comes in, and every group of tools opens in turn. */
 const GROUPS = 6
@@ -109,18 +122,6 @@ export const groupAt = (i: number) => LIGHT.first + (i + 0.5) * LIGHT.step
 export const opened = (v: number) => dwell(clamp((v - LIGHT.first) / LIGHT.step - 0.5, 0, GROUPS - 1), 0.24)
 /** The night city: through the hole it is a map, which tips over into a skyline before the words come in beside it. */
 export const CONTACT = { tip: [-0.42, 0.62], in: [0.3, 0.68], hold: 1 } as const
-/** Scroll position at which a role is on show. */
-export const roleAt = (i: number) => EXPERIENCE.first + (i + 0.5) * EXPERIENCE.step
-/**
- * The ride down the building beside the passes: which of its `n` floors is level with the reader's eyes, and
- * how far the passes have moved aside for it. Below 0 it has not come up yet, and past the last it has gone.
- */
-export function riding(v: number, n: number) {
-  const { gather, first, step, spread } = EXPERIENCE
-  const [come, go] = [smooth(gather[0], gather[1], v), smooth(spread[0], spread[1], v)]
-  return { aside: come * (1 - go), ride: (come - 1) * 1.5 + dwell(clamp((v - first) / step - 0.5, 0, n - 1), 0.24) + go * go * 2 }
-}
-
 /**
  * A project's own page, in viewport heights: the length of each of its three parts, how long the last
  * one is held, how long the world takes to go back into its case, and how long that rests.

@@ -3,7 +3,8 @@ import { glide } from "../glide"
 import { heading } from "../moves"
 import { announce, opening } from "../opening"
 import { projectBySlug, projects } from "../projects"
-import { HOME, NIGHT, page as plain, rooms, type Room } from "../rooms"
+import { journey } from "../content"
+import { HOME, NIGHT, page as plain, rooms, straps, type Room } from "../rooms"
 import { CRAMPED, PORTRAIT } from "../screen"
 import { getStage, setStage, subscribe, type Stage } from "../stage"
 import { getTheme, showWith, tint, type Theme } from "../theme"
@@ -19,14 +20,14 @@ import { gapUnder, Nameplate } from "./nameplate"
 import { perform } from "./opening"
 import { Pace } from "./pace"
 import { Page, startScore, type Score } from "./page"
-import { Passes } from "./passes"
 import { URGENT } from "./press"
 import { Prints } from "./prints"
 import { SkillDisc } from "./record"
 import { Spectrum } from "./spectrum"
 import { reachedAt, Sweep } from "./sweep"
 import type { City } from "./city/city"
-import type { Tower } from "./floors/tower"
+import type { Grip, Lanyard } from "./lanyard/lanyard"
+import { pausing } from "./lanyard/plan"
 import { Teller } from "./tales/teller"
 import { Words } from "./words"
 
@@ -88,34 +89,31 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   await breathe()
   const name = new Nameplate()
   await breathe()
-  const passes = new Passes(prints)
   const skill = new SkillDisc(prints)
   const spectrum = new Spectrum()
   await breathe()
   const act = perform(opening, prints)
-  scene.add(act.group, ground.mesh, ground.veil, shadows.mesh, letters.group, name.group, collection.group, passes.group, skill.mesh, spectrum.group, edge.mesh)
+  scene.add(act.group, ground.mesh, shadows.mesh, letters.group, name.group, collection.group, skill.mesh, spectrum.group, edge.mesh)
   const scenes = act.inside ? [scene, act.inside] : [scene]
 
   const teller = new Teller(renderer, () => wake())
-  /** The building beside the passes, once it has been sent for and built. */
-  let tower: Tower | null = null
+  /** The ribbons and their ID cards, once they have been sent for and made. */
+  let lanyard: Lanyard | null = null
   let sent = false
-  async function raise() {
+  async function weave() {
     if (sent) return
     sent = true
     try {
-      const { Tower } = await import("./floors/tower")
-      await document.fonts.ready
-      const made = new Tower()
-      await made.furnish()
-      await made.set.prepare(renderer)
-      if (gone()) return made.set.dispose()
-      tower = made
-      scene.add(made.set.floor)
+      const { Lanyard } = await import("./lanyard/lanyard")
+      const made = await Lanyard.make(prints, breathe)
+      await made.prepare(renderer, camera, scene)
+      if (gone()) return made.dispose()
+      lanyard = made
+      scene.add(made.group)
       remeasure()
     } catch (error) {
-      // The passes are still there to look at.
-      console.warn("The building could not be built.", error)
+      // There are still the words.
+      console.warn("The lanyard could not be made.", error)
     }
   }
 
@@ -199,11 +197,8 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     glide.measure()
     const [top, bottom] = [view.y(page.gap.top), view.y(page.gap.bottom)]
     collection.fit(view, view.tall ? top : gapUnder(top, bottom), bottom, view.y(page.tour.top), view.y(page.tour.bottom))
-    const beside = passes.fit(view, page.tour.top, view.y(page.rack), page.hall)
-    tower?.fit(view, page.hall, beside)
+    lanyard?.fit(view, page.tour.top, page.floor)
     city?.fit(view)
-    const { top: head, bottom: words } = page.hall
-    ground.hide(head * 0.85, head * 1.55, view.tall ? words - 46 : view.h * 2, view.tall ? words - 8 : view.h * 2 + 1)
     name.fit(view, page.name, page.titled)
     wake()
   }
@@ -224,8 +219,6 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   let picked = 0
   /** Seconds the reader has spent with the roles, until the office counts as visited. */
   let read = 0
-  /** How far the passes have moved over for their building. */
-  let aside = 0
   let lastY = scrollY
   let pulses = getStage().pulse
   let night = 0
@@ -280,6 +273,15 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
   const mixed = { light: new THREE.Color(), dark: new THREE.Color() }
   const second = new THREE.Color()
   const third = new THREE.Color()
+  /** A room between two others, each colour part of the way. Kept for as long as the reader stands still. */
+  const between = { a: HOME, b: HOME, t: 0, room: HOME }
+  function halfway(a: Room, b: Room, t: number) {
+    if (t <= 0 || a === b) return a
+    if (t >= 1) return b
+    if (between.a === a && between.b === b && between.t === t) return between.room
+    const paint = (k: Theme) => ({ wall: `#${second.set(a[k].wall).lerp(third.set(b[k].wall), t).getHexString()}`, ink: a[k].ink })
+    return Object.assign(between, { a, b, t, room: { name: a.name, light: paint("light"), dark: paint("dark") } }).room
+  }
   /** Colour of the home page's room for the current scroll position. */
   function homeRoom(s: Score) {
     const n = projects.length
@@ -300,8 +302,19 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       t = 1 - dim
       f.x = view.px(skill.mesh.position.x)
       f.y = view.py(skill.mesh.position.y)
+    } else if (s.exit >= 1) {
+      // Along the lanyard, from the colour of one strap to the next, and out of the last with the disc.
+      const last = journey.length - 1
+      const at = clamp(pausing(s.along), 0, last)
+      const i = Math.min(last - 1, Math.floor(at))
+      const [from, to, share] = s.hand > 0 ? [straps[last], HOME, smooth(0.15, 0.75, s.hand)] : [straps[i], straps[i + 1], smooth(0, 1, at - i)]
+      const room = halfway(from, to, share)
+      ground.home(room, room, f)
+      for (const k of ["light", "dark"] as const) mixed[k].set(room[k].wall)
+      return { room: share > 0.5 ? to : from, night: false }
     } else if (s.exit > 0) {
       a = rooms[n - 1]
+      b = straps[0]
       t = smooth(0.12, 0.9, s.exit)
       f.x = view.w * 1.15
       f.y = view.h * 0.55
@@ -489,27 +502,21 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     }
     if (name.update(dt, view, { unbox: score.unbox, home, pointer: led ? aim : null, cases: collection.cases, lights, part: playing ? act.part : undefined })) busy = true
     const s = home ? score : null
-    if (home && (score.station > 2.5 || score.exit > 0)) raise()
-    const inside = tower?.update(dt, time, score.ride, home && score.enter > 0.5 && score.leave < 0.5) ?? false
-    ground.veil.visible = inside
-    if (inside) busy = true
-    // Never in a rush, even if the building has only just arrived.
-    aside += clamp(damp(aside, tower ? score.aside : 0, 9, dt) - aside, -1.7 * dt, 1.7 * dt)
-    if (passes.update(dt, { enter: s?.enter ?? 0, leave: s?.leave ?? 0, role: score.role, aside }, lamp, sway, inside ? tower!.door : null)) busy = true
-    if (passes.tapped !== null) tower?.tap(passes.tapped)
-    else if (inside && tower!.asks === score.role && aside > 0.9 && passes.fronts(score.role)) passes.reach(score.role)
+    if (home && (score.station > 1.5 || score.exit > 0)) weave()
+    const hanging = lanyard?.update(dt, { enter: s?.enter ?? 0, along: score.along, hand: score.hand }, lamp, sway) ?? false
+    if (hanging) busy = true
     if (stage.pulse !== pulses) {
       pulses = stage.pulse
       skill.pulse()
       city?.pulse()
     }
-    if (skill.update(dt, view, { enter: s?.about.enter ?? 0, light: score.light, spot: score.about.spot }, page.fan, lamp, sway)) {
+    if (skill.update(dt, view, { enter: s?.about.enter ?? 0, hand: score.hand, seal: hanging ? lanyard!.seal : null, light: score.light, spot: score.about.spot }, page.fan, lamp, sway)) {
       busy = true
       camera.updateMatrixWorld()
       skill.landing(camera, view, spectrum.at)
       spectrum.update(score.light, page.fan)
     } else spectrum.group.visible = false
-    if (here && score.enter >= 1 && score.leave === 0 && read < 1.5 && (read += dt) >= 1.5) setStage({ lit: visit(OFFICE) })
+    if (here && score.enter >= 1 && score.hand === 0 && read < 1.5 && (read += dt) >= 1.5) setStage({ lit: visit(OFFICE) })
     if (here && score.enter > 0.5) settle()
     if (city) {
       if (stage.place === null) city.face(null)
@@ -523,7 +530,6 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     collection.shadows(shadows, score, view)
     if (home && !past) letters.shadows(shadows, view, score)
     name.shadows(shadows, view)
-    passes.shadows(shadows, lamp)
     if (playing) act.shadows?.(shadows)
     shadows.end()
 
@@ -560,7 +566,6 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     else words.done()
 
     if (Math.abs(aim.x - lamp.x) + Math.abs(aim.y - lamp.y) > 0.004 || Math.abs(sway) > 0.01 || Math.abs(night - (outside ? 1 : 0)) > 0.004) busy = true
-    if (inside) tower!.set.cast(renderer)
     if (playing && act.render) act.render(renderer, scene, camera)
     else renderer.render(scene, camera)
     teller.render()
@@ -603,7 +608,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     caught: boolean
     speed: number
     el: HTMLElement
-    pass?: { i: number; u: number; v: number; depth: number }
+    card?: Grip
   }
   let hold: Hold | null = null
   const surfaceOf = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>("[data-surface]") : null)
@@ -619,7 +624,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
         if (collection.hits(collection.discOf(i), ray)) return { type: "tour" as const, i }
       }
     }
-    if (kind === "passes") return { type: "pass" as const, hit: passes.pick(ray) }
+    if (kind === "lanyard") return { type: "card" as const, hit: score.hand > 0 ? null : (lanyard?.pick(ray) ?? null) }
     if (kind === "case" && mode.kind === "project" && teller.shown < 0.5) return { type: "shown" as const, on: collection.pick(ray) !== null || collection.hits(collection.subject.disc, ray) }
     return null
   }
@@ -650,7 +655,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     const caught = collection.stop()
     hold = { id: e.pointerId, kind, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: e.timeStamp, moved: false, caught, speed: 0, el }
     const hit = under(kind, e)
-    if (hit?.type === "pass" && hit.hit) hold.pass = hit.hit
+    if (hit?.type === "card" && hit.hit) hold.card = hit.hit
     wake()
   }
   const onMove = (e: PointerEvent) => {
@@ -686,7 +691,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
           o.pitch = clamp(o.pitch + dy * 0.0065, -0.9, 0.9)
           o.vy = clamp((dx * 0.0085) / seconds, -7, 7)
           o.vp = clamp((dy * 0.0065) / seconds, -4, 4)
-        } else if (h.pass) passes.drag(h.pass.i, rayAt(e), h.pass.u, h.pass.v, h.pass.depth)
+        } else if (h.card) lanyard?.drag(h.card, rayAt(e))
       }
       h.lx = e.clientX
       h.ly = e.clientY
@@ -707,7 +712,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     const found = placeAt(el.dataset.surface!, e)
     visiting(found)
     const hot =
-      (hit?.type === "case" && hit.j !== null) || hit?.type === "tour" || (hit?.type === "pass" && hit.hit) || (hit?.type === "shown" && hit.on) || found !== null
+      (hit?.type === "case" && hit.j !== null) || hit?.type === "tour" || (hit?.type === "card" && hit.hit) || (hit?.type === "shown" && hit.on) || found !== null
     el.style.cursor = hot ? "pointer" : el.dataset.surface === "work" && score.unbox < 0.03 && (score.opening === 1 || act.drag) ? "grab" : (el.dataset.surface === "case" && teller.shown > 0.5) || (el.dataset.surface === "city" && score.contact > 0.5) ? "grab" : ""
   }
   const onUp = (e: PointerEvent) => {
@@ -718,7 +723,7 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
     if (city) city.held = false
     h.el.style.cursor = ""
     const stale = e.timeStamp - h.t > 80
-    if (h.pass) passes.drop(h.pass.i)
+    if (h.card) lanyard?.drop(h.card)
     if (stale) collection.stop()
     if (e.type === "pointerup" && !h.moved && !h.caught) click(h, e)
     else if (h.kind === "work" && h.moved && !stale) collection.fling(h.speed)
@@ -734,9 +739,10 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       go(`/work/${projects[index].slug}`, { opening: index, hover: null })
     } else if (hit?.type === "case" || hit?.type === "opening") name.tap(rayAt(e))
     else if (hit?.type === "tour") go(`/work/${projects[hit.i].slug}`, { opening: hit.i })
-    else if (hit?.type === "pass" && hit.hit) {
-      if (hit.hit.i === score.role) passes.flip(hit.hit.i)
-      else glide.to(page.roleTop(hit.hit.i))
+    else if (hit?.type === "card" && hit.hit) {
+      const { i } = hit.hit
+      if (journey[i] === score.role) lanyard?.flip(i)
+      else glide.to(page.roleTop(journey[i]))
     } else if (hit?.type === "shown" && hit.on) collection.takeOut()
     else if (found !== null) {
       // MCX, in the middle, is the first of the roles.
@@ -815,7 +821,6 @@ export async function createWorld(canvas: HTMLCanvasElement, go: Go, gone: () =>
       setStage({ live: false })
       prints.dispose()
       teller.dispose()
-      tower?.set.dispose()
       for (const s of scenes)
         s.traverse((o) => {
           if (!(o instanceof THREE.Mesh)) return

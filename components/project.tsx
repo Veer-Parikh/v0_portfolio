@@ -1,5 +1,5 @@
 import { projects } from "@/lib/projects"
-import { painted } from "@/lib/rooms"
+import { painted, rooms } from "@/lib/rooms"
 import { tales } from "@/lib/tales"
 import { STORY } from "@/lib/world/math"
 import { BackToWork, ProjectLink, ShowMe } from "./project-links"
@@ -12,7 +12,7 @@ export default function ProjectView({ index }: { index: number }) {
   const previous = (index + n - 1) % n
   const next = (index + 1) % n
   return (
-    <main id="main" className="project tale painted" style={{ ...painted(index), "--long": STORY.length + 1 } as React.CSSProperties}>
+    <main id="main" className="project tale painted" style={{ ...painted(rooms[index]), "--long": STORY.length + 1 } as React.CSSProperties}>
       <div className="pin">
         <div className="surface" data-surface="case" aria-hidden="true" />
         <BackToWork className="project-back">Back to all work</BackToWork>

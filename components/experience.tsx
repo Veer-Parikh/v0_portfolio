@@ -2,12 +2,12 @@
 
 import type { CSSProperties } from "react"
 import Still from "./still"
-import { roles } from "@/lib/content"
+import { journey, roles, woven } from "@/lib/content"
+import { painted, straps } from "@/lib/rooms"
 import { setStage, useStage } from "@/lib/stage"
-import { at, EXPERIENCE, roleAt } from "@/lib/world/math"
+import { at, EXPERIENCE, stopAt } from "@/lib/world/math"
 
 export default function Experience() {
-  const live = useStage((s) => s.live)
   const active = useStage((s) => s.role)
   return (
     <section
@@ -16,52 +16,40 @@ export default function Experience() {
       aria-labelledby="experience-title"
       style={{ "--hold": EXPERIENCE.hold } as CSSProperties}
     >
-      <span className="anchor" id="experience" style={at(roleAt(0))} />
+      <span className="anchor" id="experience" style={at(stopAt(0))} />
       <div className="pin">
-        <div className="surface" data-surface="passes" aria-hidden="true" />
-        <div className="experience-text">
-          <h2 id="experience-title" className="display">
-            Experience
-          </h2>
-          <ol className="roles">
-            {roles.map((r, i) => {
-              const row = (
-                <>
-                  <span className="when">{r.when}</span>
-                  <span className="what">
-                    <b>{r.org}</b> {r.title}
-                  </span>
-                </>
-              )
-              return (
-                <li key={r.id} data-on={i === active || undefined} style={{ "--strap": r.strap } as CSSProperties}>
-                  {live ? (
-                    <button
-                      type="button"
-                      className="role"
-                      aria-expanded={i === active}
-                      aria-controls={`note-${r.id}`}
-                      onClick={() => setStage({ wanted: { kind: "role", index: i } })}
-                    >
-                      {row}
-                    </button>
-                  ) : (
-                    <div className="role">{row}</div>
-                  )}
-                  <div className="note" id={`note-${r.id}`}>
-                    <p>{r.note}</p>
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
-        </div>
-        <div className="pass-stills" aria-hidden="true">
-          {roles.map((r) => (
-            <div key={r.id}>
-              <img src={`/stills/pass-${r.id}.webp`} alt="" width={480} height={720} loading="lazy" decoding="async" />
-              <Still name={`floor-${r.id}`} className="floor-still" width={800} height={456} />
-            </div>
+        <div className="surface" data-surface="lanyard" aria-hidden="true" />
+        <h2 id="experience-title" className="display">
+          Experience
+        </h2>
+        <ol className="roles">
+          {journey.map((i, k) => {
+            const r = roles[i]
+            return (
+              <li key={r.id} className="painted" style={painted(straps[k])}>
+                <img src={`/stills/pass-${r.id}.webp`} alt="" width={480} height={720} loading="lazy" decoding="async" />
+                <p className="when">{r.when}</p>
+                <h3 className="display">{r.org}</h3>
+                <p className="job">{r.title}</p>
+                <p className="note">{r.note}</p>
+              </li>
+            )
+          })}
+        </ol>
+        <p className="woven display">{woven}</p>
+        <Still name="weave" className="weave-still" width={1400} height={666} />
+        <div className="straps" role="group" aria-label="Go to a role">
+          {journey.map((i) => (
+            <button
+              key={roles[i].id}
+              type="button"
+              aria-current={i === active ? "true" : undefined}
+              style={{ "--strap": roles[i].strap } as CSSProperties}
+              onClick={() => setStage({ wanted: { kind: "role", index: i } })}
+            >
+              <i />
+              <span>{roles[i].org}</span>
+            </button>
           ))}
         </div>
       </div>

@@ -29,8 +29,6 @@ const walls = ({ light, dark }: Room, { value }: Pair) => {
  */
 export class Ground {
   readonly mesh: THREE.Mesh
-  /** The same wall again, in front of things that should be gone before they get to the top or the bottom. */
-  readonly veil: THREE.Mesh
   private u = {
     uScreen: light.uScreen,
     uTime: light.uTime,
@@ -45,28 +43,22 @@ export class Ground {
     uWipe: { value: new THREE.Vector3() },
     uSpot: { value: new THREE.Vector3() },
     uStars: { value: 0 },
-    uVeil: { value: new THREE.Vector4() },
   }
   constructor() {
-    const layer = (alpha: string, transparent: boolean) =>
-      new THREE.Mesh(
-        triangle(),
-        new THREE.ShaderMaterial({
-          depthTest: false,
-          depthWrite: false,
-          transparent,
-          uniforms: this.u,
-          vertexShader: "void main() { gl_Position = vec4(position.xy, 1., 1.); }",
-          fragmentShader: /* glsl */ `
+    this.mesh = new THREE.Mesh(
+      triangle(),
+      new THREE.ShaderMaterial({
+        depthTest: false,
+        depthWrite: false,
+        uniforms: this.u,
+        vertexShader: "void main() { gl_Position = vec4(position.xy, 1., 1.); }",
+        fragmentShader: /* glsl */ `
 ${FLOOD}
 uniform float uStars;
-uniform vec4 uVeil;
 uniform vec3 uHomeA[2], uHomeB[2], uPageA[2], uPageB[2], uHome, uPage, uWipe, uSpot;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec2 p = place();
-  float alpha = ${alpha};
-  if (alpha <= 0.) discard;
   float dusk = darkness(p);
   vec3 home = mix(mix(uHomeA[0], uHomeA[1], dusk), mix(uHomeB[0], uHomeB[1], dusk), flood(p, uHome));
   vec3 page = mix(mix(uPageA[0], uPageA[1], dusk), mix(uPageB[0], uPageB[1], dusk), flood(p, uPage));
@@ -85,20 +77,12 @@ void main() {
     c += uStars * step(.62, hash(cell + 1.)) * twinkle * .75 * (1. - smoothstep(size * .4, size, length(p - at)));
   }
   c += (hash(gl_FragCoord.xy) - .5) / 200.;
-  gl_FragColor = vec4(c, alpha);
+  gl_FragColor = vec4(c, 1.);
 }`,
-        }),
-      )
-    this.mesh = layer("1.", false)
+      }),
+    )
     this.mesh.renderOrder = -100
-    this.veil = layer("max(smoothstep(uVeil.y, uVeil.x, p.y), smoothstep(uVeil.z, uVeil.w, p.y))", true)
-    this.veil.renderOrder = 50
-    this.veil.visible = false
-    for (const m of [this.mesh, this.veil]) m.frustumCulled = false
-  }
-  /** Heights in CSS pixels: covered down to the first and clear from the second, then clear to the third and covered from the last. */
-  hide(from: number, to: number, clear: number, covered: number) {
-    this.u.uVeil.value.set(from, to, clear, covered)
+    this.mesh.frustumCulled = false
   }
   home(a: Room, b: Room, f: Flood) {
     walls(a, this.u.uHomeA)
@@ -157,13 +141,13 @@ void main() {
 
 const MOST = 72
 
-/** Soft shadows, laid down fresh every frame: ellipses on the floor, rounded cards on the wall. */
+/** Soft shadows on the floor, laid down fresh every frame. */
 export class Shadows {
   readonly mesh: THREE.Mesh
   private at = new Float32Array(MOST * 3)
   private across = new Float32Array(MOST * 3)
   private up = new Float32Array(MOST * 3)
-  private look = new Float32Array(MOST * 2)
+  private dark = new Float32Array(MOST)
   private n = 0
   private g = new THREE.InstancedBufferGeometry()
 
@@ -178,7 +162,7 @@ export class Shadows {
     add("aAt", this.at, 3)
     add("aAcross", this.across, 3)
     add("aUp", this.up, 3)
-    add("aLook", this.look, 2)
+    add("aDark", this.dark, 1)
     this.mesh = new THREE.Mesh(
       this.g,
       new THREE.ShaderMaterial({
@@ -192,28 +176,21 @@ export class Shadows {
         uniforms: { uNight: light.uNight },
         vertexShader: /* glsl */ `
 attribute vec3 aAt, aAcross, aUp;
-attribute vec2 aLook;
+attribute float aDark;
 varying vec2 vP;
-varying vec2 vLook;
+varying float vDark;
 void main() {
   vP = position.xy;
-  vLook = aLook;
+  vDark = aDark;
   gl_Position = projectionMatrix * viewMatrix * vec4(aAt + aAcross * position.x + aUp * position.y, 1.);
 }`,
         fragmentShader: /* glsl */ `
 uniform float uNight;
 varying vec2 vP;
-varying vec2 vLook;
+varying float vDark;
 void main() {
-  float a;
-  if (vLook.y < .5) {
-    float d = clamp(1. - length(vP), 0., 1.);
-    a = d * d * (3. - 2. * d);
-  } else {
-    vec2 e = smoothstep(vec2(0.), vec2(.62), 1. - abs(vP));
-    a = e.x * e.y;
-  }
-  a *= vLook.x * (1. - uNight);
+  float d = clamp(1. - length(vP), 0., 1.);
+  float a = d * d * (3. - 2. * d) * vDark * (1. - uNight);
   gl_FragColor = vec4(mix(vec3(1.), vec3(.2, .22, .3), a), 1.);
 }`,
       }),
@@ -226,24 +203,16 @@ void main() {
   }
   /** Ellipse on the floor under something. */
   floor(x: number, y: number, z: number, halfWidth: number, halfDepth: number, dark: number) {
-    this.put([x, y, z], [halfWidth, 0, 0], [0, 0, -halfDepth], dark, 0)
-  }
-  /** Card-shaped shadow facing along the given axes. */
-  card(at: number[], across: number[], up: number[], dark: number) {
-    this.put(at, across, up, dark, 1)
-  }
-  private put(at: number[], across: number[], up: number[], dark: number, kind: number) {
     if (this.n >= MOST || dark < 0.004) return
     const i = this.n++
-    this.at.set(at, i * 3)
-    this.across.set(across, i * 3)
-    this.up.set(up, i * 3)
-    this.look[i * 2] = dark
-    this.look[i * 2 + 1] = kind
+    this.at.set([x, y, z], i * 3)
+    this.across.set([halfWidth, 0, 0], i * 3)
+    this.up.set([0, 0, -halfDepth], i * 3)
+    this.dark[i] = dark
   }
   end() {
     this.g.instanceCount = this.n
     this.mesh.visible = this.n > 0
-    if (this.n) for (const k of ["aAt", "aAcross", "aUp", "aLook"]) (this.g.attributes[k] as THREE.BufferAttribute).needsUpdate = true
+    if (this.n) for (const k of ["aAt", "aAcross", "aUp", "aDark"]) (this.g.attributes[k] as THREE.BufferAttribute).needsUpdate = true
   }
 }

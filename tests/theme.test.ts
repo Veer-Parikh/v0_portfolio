@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { runInNewContext } from "node:vm"
 import { projects } from "../lib/projects.ts"
-import { HOME, lampOn, NIGHT, page, rooms } from "../lib/rooms.ts"
+import { HOME, lampOn, NIGHT, page, rooms, straps } from "../lib/rooms.ts"
 import { chooseTheme, themeFor, toSave, type Theme } from "../lib/theme.ts"
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -54,15 +54,16 @@ test("words can be read in every room, with the lights on and off", () => {
     assert.ok(ratio >= 4.5, `${name}: ${ratio.toFixed(2)}:1`)
   }
   for (const theme of both) {
-    for (const room of [HOME, NIGHT, ...rooms]) readable(`${room.name}, ${theme}`, room[theme].ink, channels(room[theme].wall))
+    for (const room of [HOME, NIGHT, ...rooms, ...straps]) readable(`${room.name}, ${theme}`, room[theme].ink, channels(room[theme].wall))
     readable(`quiet words, ${theme}`, page[theme].soft, channels(page[theme].ground))
   }
   // In the dark the wall is brightest where the lamp points.
-  for (const room of [HOME, ...rooms]) readable(`${room.name} under the lamp`, room.dark.ink, lampOn(channels(room.dark.wall)))
+  for (const room of [HOME, ...rooms, ...straps]) readable(`${room.name} under the lamp`, room.dark.ink, lampOn(channels(room.dark.wall)))
   readable("quiet words under the lamp", page.dark.soft, lampOn(channels(page.dark.ground)))
 })
 
 test("no room is bright with the lights off, and every disc still stands out from its wall", () => {
+  for (const { name, dark } of straps) assert.ok(luminance(channels(dark.wall)) < 0.07, name)
   rooms.forEach(({ name, dark }, i) => {
     const wall = channels(dark.wall)
     assert.ok(luminance(wall) < 0.07, `${name} is too bright: ${luminance(wall).toFixed(3)}`)
@@ -72,7 +73,7 @@ test("no room is bright with the lights off, and every disc still stands out fro
 })
 
 test("every room is clearly darker with the lights off, even where the lamp points", () => {
-  for (const { name, light, dark } of [HOME, ...rooms]) {
+  for (const { name, light, dark } of [HOME, ...rooms, ...straps]) {
     const [day, night] = [luminance(channels(light.wall)), luminance(lampOn(channels(dark.wall)))]
     assert.ok(night < day * 0.75, `${name}: ${night.toFixed(3)} at night against ${day.toFixed(3)} by day`)
   }

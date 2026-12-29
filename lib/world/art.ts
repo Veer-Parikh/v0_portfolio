@@ -275,27 +275,25 @@ export function paintPassBack(ctx: Ctx, role: Role, seed: number) {
   ctx.fillText(contact.email, m, h - 64)
 }
 
-/** One row per strap, each repeating seamlessly along its length. */
-export function paintStraps(ctx: Ctx, roles: Role[]) {
+/** How far apart a name is repeated along its ribbon, counted in the ribbon's own widths. */
+export const wovenLength = (name: string) => 3.6 + name.length * 0.33
+
+/** The names woven into the ribbons, white on black: one row for each, as long as it is until it repeats. */
+export function paintWoven(ctx: Ctx, names: string[]) {
   const { width: w, height } = ctx.canvas
-  const row = height / roles.length
-  roles.forEach((role, i) => {
-    const y = i * row
-    ctx.fillStyle = role.strap
-    ctx.fillRect(0, y, w, row)
-    ctx.fillStyle = "rgba(0,0,0,.13)"
-    for (let x = 0; x < w; x += 8) ctx.fillRect(x, y, 4, row)
-    ctx.fillStyle = "rgba(255,255,255,.55)"
-    for (let x = 0; x < w; x += 16) {
-      ctx.fillRect(x, y + row * 0.09, 9, 2)
-      ctx.fillRect(x, y + row * 0.88, 9, 2)
-    }
-    ctx.fillStyle = "#fff"
-    ctx.textBaseline = "middle"
-    ctx.textAlign = "center"
-    type(ctx, 600, row * 0.46, face.sans)
-    const n = Math.max(1, Math.floor(w / (ctx.measureText(role.org).width + 70)))
-    for (let k = 0; k < n; k++) ctx.fillText(role.org, ((k + 0.5) * w) / n, y + row * 0.52)
+  const row = height / names.length
+  ctx.fillStyle = "#000"
+  ctx.fillRect(0, 0, w, height)
+  ctx.fillStyle = "#fff"
+  ctx.textBaseline = "middle"
+  ctx.textAlign = "center"
+  names.forEach((name, i) => {
+    ctx.save()
+    ctx.translate(w / 2, (i + 0.53) * row)
+    ctx.scale(w / (wovenLength(name) * row), 1)
+    type(ctx, 600, row * 0.586, face.sans)
+    ctx.fillText(name, 0, 0)
+    ctx.restore()
   })
 }
 

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react"
+import { journey, roles } from "./content"
 import { projects } from "./projects"
 import type { Theme } from "./theme"
 
@@ -25,9 +26,23 @@ export const NIGHT: Room = { name: "Night", light: night, dark: night }
 /** One for each project, in the same order. */
 export const rooms: Room[] = projects.map((p) => ({ name: p.title, light: { wall: p.room, ink: p.ink }, dark: p.dark }))
 
-/** For the part of the page that belongs to a project, together with the class `painted`. */
-export const painted = (i: number) => {
-  const { light, dark } = rooms[i]
+/** A wall for each strap, all equally bright: with the lights off, and with them on. */
+const WALLS: Record<string, [dark: string, light: string]> = {
+  "djsce-acm": ["#512f4e", "#e6c0e2"],
+  "dj-unicode": ["#333859", "#c6cae9"],
+  "branding-catalyst": ["#283e47", "#afd1e1"],
+  "express-rupya": ["#453927", "#e0c8aa"],
+  svkm: ["#234039", "#a6d6c9"],
+  mcx: ["#50332e", "#e6c4bf"],
+}
+/** The rooms along the lanyard, in the order Experience tells the roles. */
+export const straps: Room[] = journey.map((i) => {
+  const [dark, light] = WALLS[roles[i].id]
+  return { name: roles[i].org, light: { wall: light, ink: page.light.ink }, dark: { wall: dark, ink: night.ink } }
+})
+
+/** For the part of the page that stands in a room of its own, together with the class `painted`. */
+export const painted = ({ light, dark }: Room) => {
   return { "--wall-light": light.wall, "--wall-dark": dark.wall, "--ink-light": light.ink, "--ink-dark": dark.ink } as CSSProperties
 }
 

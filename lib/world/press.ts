@@ -1,7 +1,7 @@
-import { highlights, roles } from "../content"
+import { highlights, journey, roles } from "../content"
 import type { Opening } from "../opening"
 import { projects } from "../projects"
-import { FACT_SHEET, PASS_SHEET, paintFact, paintInsert, paintLabel, paintPassBack, paintPassFront, paintRings, paintSheet, paintStraps, type Art, type Ctx, type Picture } from "./art"
+import { FACT_SHEET, PASS_SHEET, paintFact, paintInsert, paintLabel, paintPassBack, paintPassFront, paintRings, paintSheet, paintWoven, type Art, type Ctx, type Picture } from "./art"
 import { readSleeve } from "./sleeve"
 
 export { face } from "./art"
@@ -47,7 +47,7 @@ function jobs({ small, first, opening }: Order): Job[] {
   const pass = (name: string, paint: Job["paint"], photo?: string) =>
     add(name, PASS_SHEET[0] * k, PASS_SHEET[1] * k, (c, picture) => (c.scale(k, k), paint(c, picture, null)), { photo })
   roles.forEach((r, i) => pass(`front/${i}`, (c, photo) => paintPassFront(c, r, photo, i + 1), r.photo))
-  add("straps", 1024, 64 * roles.length, (c) => paintStraps(c, roles))
+  add("woven", small ? 1024 : 2048, (small ? 96 : 192) * roles.length, (c) => paintWoven(c, journey.map((i) => roles[i].org)))
   add("rings", small ? 2048 : 4096, small ? 384 : 768, paintRings)
   roles.forEach((r, i) => pass(`back/${i}`, (c) => paintPassBack(c, r, i + 1)))
   return list

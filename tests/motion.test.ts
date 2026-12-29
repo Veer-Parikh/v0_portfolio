@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { dwell, easeInOut, timeline, wheel, wrap } from "../lib/world/math.ts"
+import { dwell, easeInOut, timeline, wrap } from "../lib/world/math.ts"
 import { Pace } from "../lib/world/pace.ts"
 import { Rope } from "../lib/world/rope.ts"
 import { reachedAt, Sweep } from "../lib/world/sweep.ts"
@@ -53,40 +53,6 @@ test("a pass hangs at the end of its strap and survives being thrown", () => {
   const after = rope.top()
   assert.ok(after.every(Number.isFinite), "stays finite")
   assert.ok(Math.abs(5 - 2 - after[1]) < 0.12 && Math.abs(after[0]) < 0.25, `settles again at ${after}`)
-})
-
-test("turning the rack swings the passes without flinging them over the page", () => {
-  const spread = [1.44, 1.95]
-  const width = 1.78
-  const rack = { at: 0, speed: 0 }
-  const ropes = Array.from({ length: 6 }, () => new Rope({ length: 2.8, width, height: 2.6 }))
-  const angle = (i: number) => ((i - rack.at) / 6) * Math.PI * 2
-  const rail = (i: number) => [Math.sin(angle(i)) * spread[0], 0, (Math.cos(angle(i)) - 1) * spread[1]] as const
-  const hang = () => ropes.forEach((r, i) => r.anchor(...rail(i)))
-  hang()
-  ropes.forEach((r) => r.reset())
-
-  let reach = 0
-  let swing = 0
-  let late = 0
-  for (let f = 0; f < 60 * 5; f++) {
-    wheel(rack, 3, 6, 1 / 60)
-    hang()
-    ropes.forEach((r, i) => {
-      r.step(1 / 60)
-      const { origin, y } = r.frame({ origin: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] })
-      const from = rail(i)
-      const middle = [0, 1, 2].map((k) => origin[k] - y[k] * 1.35)
-      const tilt = (Math.atan2(Math.hypot(middle[0] - from[0], middle[2] - from[2]), from[1] - middle[1]) * 180) / Math.PI
-      reach = Math.max(reach, Math.abs(middle[0]) + width / 2)
-      swing = Math.max(swing, tilt)
-      if (f > 60 * 2.2) late = Math.max(late, tilt)
-    })
-  }
-  assert.ok(Math.abs(wrap(rack.at - 3, 6)) < 0.01, "the chosen pass is at the front")
-  assert.ok(swing > 10, `swings enough to feel real: ${swing.toFixed(1)}`)
-  assert.ok(reach < spread[0] + width / 2 + 0.08, `stays beside the list: ${reach.toFixed(2)}`)
-  assert.ok(late < 3, `hangs still again soon after: ${late.toFixed(1)}`)
 })
 
 test("a pass thrown by hand swings freely before it calms down", () => {

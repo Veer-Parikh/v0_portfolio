@@ -32,7 +32,7 @@ export type Role = {
   focus?: [number, number]
 }
 
-/** Newest first. Each role is a row in the list and a pass on the rack. */
+/** Newest first. */
 export const roles: Role[] = [
   {
     id: "mcx",
@@ -89,6 +89,10 @@ export const roles: Role[] = [
     focus: [0.5, 0.45],
   },
 ]
+
+/** The order in which Experience tells them: the oldest first, each a ribbon with its card. */
+export const journey = ["djsce-acm", "dj-unicode", "branding-catalyst", "express-rupya", "svkm", "mcx"].map((id) => roles.findIndex((r) => r.id === id))
+export const woven = "Everything I did before is woven into the one I wear now."
 
 export const introduction =
   "I’m an AI engineer at MCX. For the last few years I’ve built APIs, microservices and data pipelines that real people depend on, and I now bring that same systems thinking to AI."
